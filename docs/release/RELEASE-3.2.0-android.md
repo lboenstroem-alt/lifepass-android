@@ -42,20 +42,32 @@ closed Base, Plus and Max when the catalogue cannot be read.
 **Buying.** The same steps as today: the card, Continue, Icelandic eID first
 when the member is not verified, the payment sheet ("Payment card on file",
 the discount-code box), Kling's page inside the app. For a new package the
-sheet also shows, in the website's words, "You have a 14-day right of
-withdrawal (Terms 6.4)." and, right above Continue to payment, the box "I
-ask for my membership to start today (Terms 6.4).", unticked every time the
-sheet opens. Continue waits for the tick; the request then carries
-`immediateStart: true` (the server refuses a new package without it). No
-`commitment`, `trial` or offer field is ever sent.
+sheet opens at full height and also shows, in the website's words:
+- the sentence that quotes the button, *By clicking "Continue to payment"
+  you accept the LifePass cancellation policy and terms and conditions,
+  which then form part of your agreement with Sporta ehf.* (in Icelandic
+  the button is quoted „Áfram í greiðslu“), with links to the Terms and the
+  Privacy Policy under it, in the member's language (the Icelandic line
+  reads "Skilmálar og persónuverndarstefna"); optional, see section 5;
+- "You have a 14-day right of withdrawal (Terms 6.4).";
+- right above Continue to payment, the box "I ask for my membership to
+  start today (Terms 6.4).", unticked every time the sheet opens and locked
+  while the purchase is being sent.
+
+Continue waits for the tick; the request then carries `immediateStart: true`
+(the server refuses a new package without it). No `commitment`, `trial` or
+offer field is ever sent.
 
 **Refusals in the website's words**: under 18 (never sends the member to
 eID), a package closed, paused or not yet on sale (the catalogue is read
 again), "Tick the box", a Kling price problem, "couldn't check which
-packages are on sale", a membership already held (with its free-month and
-payment-check variants), and the code refusals under the code box. The
-legal stamps sent with every purchase are now Terms `2026-12-v15` and
-Privacy `2026-12-v27`, what lifepass.is serves since 21 December.
+packages are on sale", a membership already held (its sentence names
+support@lifepass.is, in both apps; with its free-month and payment-check
+variants), and the code refusals under the code box. The legal stamps sent
+with every purchase are now Terms `2026-12-v16` and Privacy `2026-12-v28`:
+what lifepass.is/terms and /privacy served when read at 21:27 UTC on 22
+December 2026 (live since web PR #548 at 20:55 UTC that day). The
+coordinator reads them again right before the upload (section 3).
 
 **Members who bought a new package on the website** see what is true of it:
 LifePass 6 "Visits 3 of 6"; Daily and Black "Visits this period", today's
@@ -63,16 +75,26 @@ visit (available or used) and never the computed monthly number the server
 sends older apps; "Change plan" says "Visits 6/mo" or "Every day"; a
 12-month or 2-year term shows "Commitment ends {date}", a cancel inside the
 term says it stays active and billed to the term's end; the cancel dialog
-inside a term and for a free trial uses the website's words. "How LifePass
-works" and "How visits work" use the website's questions page, generated from
-the same catalogue. At a lagoon or premium venue a group's own place reads
-"Your spot: {price}." on a new package, and a boutique class on Daily or
-Black says it uses that day's visit plus the studio's fee.
+inside a term and for a free trial uses the website's words, and a free
+trial's cancel row reads "Cancel free trial" (the website's label), never
+"Keep until end of period". "How LifePass works" and "How visits work" use
+the website's questions page, generated from the same catalogue. At a lagoon
+or premium venue a group's own place reads "Your spot: {price}." on a new
+package, and a boutique class on Daily or Black says it uses that day's
+visit plus the studio's fee.
 
-**Venue page.** "Book a class" beside "Scan QR" opens the booking of the one
-class a venue has, as a tap on its row does; with two or more it scrolls to
-the list as before. On 22 Dec every walk-in venue with something bookable had
-exactly one class, so everywhere the button appears it now opens the booking.
+**Venue page.** "Book a class" beside "Scan QR" opens the booking straight
+away when a venue has only one thing to book, as a tap on its row does; with
+two or more it scrolls to the list as before. On 22 Dec every walk-in venue
+with something bookable had exactly one, so everywhere the button appears it
+now opens the booking.
+
+**Coach.** The free Coach's "Get a membership" button opens the app's
+Memberships tab. Since 21 December the server answers it with
+`action: "web"` and lifepass.is/plans (built for apps that could only sell
+the closed Base, Plus and Max), and 3.1.0 opens that page, which also sells
+the trial and the 12-month and 2-year terms. This build sells the packages
+itself, so it opens its own tab for that answer too.
 
 ## 2. Release notes for Play (owner approves the words)
 
@@ -84,7 +106,7 @@ English, between `<en-GB>` and `</en-GB>`:
 
 ```
 • Choose LifePass 6, Daily or Black in the app, paid month to month
-• Book a class opens the booking straight away when a venue has one class to book
+• Book a class opens the booking straight away when a venue has only one thing to book
 • Members on the new packages see their visits and their commitment the right way
 ```
 
@@ -92,8 +114,8 @@ Icelandic, between `<is-IS>` and `</is-IS>`:
 
 ```
 • Veldu LifePass 6, Daily eða Black í appinu, greitt mánuð í senn
-• „Bóka tíma“ opnar bókunina beint þegar aðeins einn tími er í boði á staðnum
-• Meðlimir á nýju pökkunum sjá heimsóknir sínar og binditíma rétt
+• „Bóka tíma“ opnar bókunina beint þegar aðeins eitt er hægt að bóka á staðnum
+• Meðlimir á nýju pökkunum sjá nú réttar upplýsingar um heimsóknir og binditíma
 ```
 
 The Play description's "No commitment, cancel anytime." stays true for the
@@ -101,9 +123,15 @@ month-to-month memberships the app sells: no listing change is needed.
 
 ## 3. Before building and after the rollout
 
-1. On the day of the build, check that lifepass.is/terms and /privacy still
-   serve `2026-12-v15` and `2026-12-v27` (`src/config/merchantInfo.ts`); if
-   either moved, stamp what they serve then.
+1. Legal stamps: this build stamps Terms `2026-12-v16` and Privacy
+   `2026-12-v28` (`src/config/merchantInfo.ts`), read on the live
+   www.lifepass.is/terms and /privacy ("Version 2026-12-vNN") at 21:27 UTC
+   on 22 December 2026. **The coordinator reads both pages again right
+   before the upload.** If either has moved (another release may publish
+   Privacy `2026-12-v29` tonight), change the two values, their header
+   comment and the tests that pin them (`merchantInfo.test.ts`,
+   `planCheckout.test.ts`, `companyPlans.test.ts`, `PaymentSheet.test.tsx`)
+   to what the pages serve then, and run those tests.
 2. versionCode above 101 (section above), then build and submit as in
    `RELEASE-3.1.0-android.md` sections 4 and 5. For the review notes: if
    the review account holds a membership (the App Store's review account
@@ -114,33 +142,67 @@ month-to-month memberships the app sells: no listing change is needed.
    3.1.0 (`APP_MIN_VERSION_ANDROID`) is the owner's call.
 4. Web follow-up (coordinator): docs/05 and docs/03 say no released app can
    sell the new packages; update them once this version is live.
+5. The API contract the tests check requests against,
+   `test/contract/openapi.json`, is left as it is (0.34.0, as on main). The
+   web repo's current `openapi.yaml` (0.69.0, origin/main 83016d7) does not
+   parse, so `scripts/vendor-openapi.mjs` cannot copy it; the coordinator is
+   getting that fixed in the web repo. The review checked the new
+   `immediateStart` field against the 0.67.0 contract in a scratch copy and
+   every affected suite passed. Copy the contract again once the web repo's
+   file parses.
 
-## 4. Where it differs from iOS 3.4.0 (to settle before either ships)
+## 4. Matching iOS 3.4.0
 
 Both builds come from one spec and use the same string keys and words
-(`src/i18n/android/NEWPKG-1.ts`; iOS `Localization.swift`), with two
-differences:
+(`src/i18n/android/NEWPKG-1.ts`; iOS `Localization.swift`). After the
+review of 22 December these points are settled the same way in both apps;
+the coordinator is giving iOS 3.4.0 the same changes:
 
 1. **The address in "You already have an active membership..."**
-   (`plans.np.err.has_membership`). The website's sentence, and iOS, name a
-   person's own address. This repository is public and its rule is no
-   personal data, so Android fills `{address}` with support@lifepass.is
-   (`MerchantInfo.membershipChangesEmail`, one value). When the Android
-   tables are next generated from iOS, iOS's words replace these: decide
-   which address both apps print.
+   (`plans.np.err.has_membership`): support@lifepass.is in both apps
+   (`MerchantInfo.membershipChangesEmail` here), the address every other
+   refusal names. The website's own sentence names another address.
 2. **"How LifePass works" before the catalogue has answered, or when it
-   failed.** iOS shows its 3.3.0 sheet (which ends "The tiers differ in how
-   many visits you get each month:" with nothing under it, and says
-   memberships are month to month); Android shows only the answers that need
-   no catalogue (the in-bundle answer, the premium answer without the lagoon
-   rule, and the month-to-month footer). With the catalogue loaded both show
-   the same sheet.
+   failed.** The old Base, Plus and Max sheet only while the catalogue lists
+   those tiers and no new package. With no catalogue, or nothing on sale,
+   only the answers that need none (the in-bundle answer, the premium answer
+   without the lagoon rule, and the month-to-month footer). With the new
+   packages listed both apps show the same sheet.
+3. **The Coach's "Get a membership"** opens the app's Memberships tab, also
+   when the server answers `action: "web"`.
+4. **A free trial's cancel row** reads "Cancel free trial" / "Hætta við
+   prufutímann", the website's label.
+5. **The start-today box** takes no taps while the purchase is being sent
+   (Android did this already; now pinned by a test).
+6. **The Icelandic link line** under the legal sentence reads "Skilmálar og
+   persónuverndarstefna", and the sentence quotes the button as „Áfram í
+   greiðslu“.
 
-## 5. Not in this release
+## 5. Optional items built to match iOS (the owner can turn them down)
+
+The spec made these optional. They are in this build because iOS 3.4.0 has
+them and the two apps should match; if the owner turns one down, it comes
+out of both apps.
+
+- **The legal sentence with Terms and Privacy links** in the payment sheet
+  of a new package: *By clicking "Continue to payment" you accept the
+  LifePass cancellation policy and terms and conditions, which then form
+  part of your agreement with Sporta ehf.*, then links to the Terms and the
+  Privacy Policy in the member's language (`PaymentSheet.tsx`). Before this
+  release the app showed no Terms link at purchase.
+- **Black's boutique-class lane on Plan & usage**: "Boutique classes, no
+  fee", used of the month's free classes, with its reset date
+  (`PlanUsageScreen.tsx`, `usage.lane.boutique`).
+
+## 6. Not in this release
 
 The onboarding slide's "premium spots add a small surcharge" (owner-pinned
-copy, his call), the optional legal sentence with Terms and Privacy links in
-the payment sheet, the "workout plan and meal log" card row, Black's
-boutique-class and free-guest lanes on Plan & usage, the LifePass 6
-out-of-visits wording, and the `plan-rules` feature header (the server keeps
-sending the shapes the released apps read).
+copy, his call), the "workout plan and meal log" card row, Black's
+free-guest lane on Plan & usage, the LifePass 6 out-of-visits wording, and
+the `plan-rules` feature header (the server keeps sending the shapes the
+released apps read).
+
+Left as it was, for the coordinator or the owner: when the server says an
+account may start a free trial, the Plan tab's "Try it free" still opens the
+website's trial page (lifepass.is/{language}/plans?trial=1), as in 3.1.0.
+The app sells no trial, and the spec keeps existing links as they are.

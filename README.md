@@ -199,9 +199,11 @@ eas build:version:get -p android                        # the next versionCode
 eas submit -p android --profile production --latest     # to Play's production track, as a draft
 ```
 
-- **Version name:** `expo.version` in `app.json` (and `package.json`), kept
-  equal to the iOS version this build matches. The server's update prompt
-  compares it with `APP_LATEST_VERSION_ANDROID`.
+- **Version name:** `expo.version` in `app.json` (and `package.json`).
+  Android has its own version line: 3.2.0 brings the same new packages as
+  iOS 3.4.0, so the two numbers differ (each release doc says which iOS
+  version it matches). The server's update prompt compares it with
+  `APP_LATEST_VERSION_ANDROID`.
 - **versionCode:** remote (`appVersionSource: remote`), never in git; set it
   with `eas build:version:set -p android` if Play's highest is above it.
 - **Signing:** EAS holds the upload keystore (`eas credentials -p android`);
