@@ -47,6 +47,11 @@ jest.mock('expo-web-browser', () => ({ openAuthSessionAsync: jest.fn() }));
 jest.mock('../../kenni', () => ({ openKenniSheet: jest.fn() }));
 
 stubApiClientPerTest();
+// Each case drives the whole Plans screen in a native stack (the new
+// packages' cases draw three catalogue cards and the payment sheet): on a busy
+// machine, with the full suite's workers in parallel, 5 s is too tight. The
+// same room as ../checkout/__tests__/PaymentSheet.test.tsx.
+jest.setTimeout(20_000);
 
 const openKenni = jest.mocked(openKenniSheet);
 const en = (key: string, params?: Record<string, string | number>) => translate(key, 'en', params);
