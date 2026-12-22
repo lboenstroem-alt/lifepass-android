@@ -76,20 +76,24 @@ exactly one class, so everywhere the button appears it now opens the booking.
 
 ## 2. Release notes for Play (owner approves the words)
 
+The same three lines as iOS 3.4.0's What's New (lifepass-ios
+`RELEASE-3.4.0.md`), so the owner approves one set; new sentences, and the
+Icelandic needs a native read.
+
 English, between `<en-GB>` and `</en-GB>`:
 
 ```
-• The new packages are here: LifePass 6, Daily and Black, month to month
-• "Book a class" opens the class straight away when a venue has only one
-• On a new package, your visits and commitment show as they do on lifepass.is
+• Choose LifePass 6, Daily or Black in the app, paid month to month
+• Book a class opens the booking straight away when a venue has one class to book
+• Members on the new packages see their visits and their commitment the right way
 ```
 
 Icelandic, between `<is-IS>` and `</is-IS>`:
 
 ```
-• Nýju pakkarnir eru komnir: LifePass 6, Daily og Black, mánuð í senn
-• „Bóka tíma“ opnar tímann beint þegar staðurinn er aðeins með einn tíma
-• Á nýju pökkunum sérðu heimsóknirnar þínar og binditímann eins og á lifepass.is
+• Veldu LifePass 6, Daily eða Black í appinu, greitt mánuð í senn
+• „Bóka tíma“ opnar bókunina beint þegar aðeins einn tími er í boði á staðnum
+• Meðlimir á nýju pökkunum sjá heimsóknir sínar og binditíma rétt
 ```
 
 The Play description's "No commitment, cancel anytime." stays true for the
@@ -111,7 +115,28 @@ month-to-month memberships the app sells: no listing change is needed.
 4. Web follow-up (coordinator): docs/05 and docs/03 say no released app can
    sell the new packages; update them once this version is live.
 
-## 4. Not in this release
+## 4. Where it differs from iOS 3.4.0 (to settle before either ships)
+
+Both builds come from one spec and use the same string keys and words
+(`src/i18n/android/NEWPKG-1.ts`; iOS `Localization.swift`), with two
+differences:
+
+1. **The address in "You already have an active membership..."**
+   (`plans.np.err.has_membership`). The website's sentence, and iOS, name a
+   person's own address. This repository is public and its rule is no
+   personal data, so Android fills `{address}` with support@lifepass.is
+   (`MerchantInfo.membershipChangesEmail`, one value). When the Android
+   tables are next generated from iOS, iOS's words replace these: decide
+   which address both apps print.
+2. **"How LifePass works" before the catalogue has answered, or when it
+   failed.** iOS shows its 3.3.0 sheet (which ends "The tiers differ in how
+   many visits you get each month:" with nothing under it, and says
+   memberships are month to month); Android shows only the answers that need
+   no catalogue (the in-bundle answer, the premium answer without the lagoon
+   rule, and the month-to-month footer). With the catalogue loaded both show
+   the same sheet.
+
+## 5. Not in this release
 
 The onboarding slide's "premium spots add a small surcharge" (owner-pinned
 copy, his call), the optional legal sentence with Terms and Privacy links in
