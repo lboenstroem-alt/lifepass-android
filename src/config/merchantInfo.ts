@@ -18,13 +18,14 @@
  * Android release check that lifepass.is/terms and lifepass.is/privacy show
  * these versions.
  *
- * - Terms 2026-12-v15: the Terms of the new packages (LifePass 6, Daily and
- *   Black, sold since 21 December 2026), served by lifepass.is since 21
- *   December 2026 20:18 UTC. Every version since 2026-07-v1 keeps the
- *   card-on-file mandate.
- * - Privacy 2026-12-v27: served beside it since the same day.
- * Checked on the live /terms and /privacy on 22 December 2026; check again
- * on the day this build is submitted, and stamp what they serve then.
+ * - Terms 2026-12-v16: the Terms of the new packages (LifePass 6, Daily and
+ *   Black, sold since 21 December 2026) with the stamp card added (4.4.1),
+ *   served by lifepass.is since 22 December 2026 20:55 UTC (web PR #548).
+ *   Every version since 2026-07-v1 keeps the card-on-file mandate.
+ * - Privacy 2026-12-v28: served beside it since the same release.
+ * Read on the live /terms and /privacy at 21:27 UTC on 22 December 2026;
+ * check again right before this build is uploaded, and stamp what they
+ * serve then.
  */
 
 export const MerchantInfo = {
@@ -63,9 +64,9 @@ export const MerchantInfo = {
    */
   inAppKlingCheckout: true,
   /** Terms version stamped with every checkout and co-pay activation. */
-  termsVersion: '2026-12-v15',
+  termsVersion: '2026-12-v16',
   /** Privacy policy version stamped beside it. */
-  privacyVersion: '2026-12-v27',
+  privacyVersion: '2026-12-v28',
 } as const;
 
 /**

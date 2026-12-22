@@ -77,7 +77,7 @@ describe('creating a checkout', () => {
       cancelUrl: 'lifepass://payment-canceled',
       saveCard: false,
       promotionCode: 'SAMPLECODE10',
-      terms: { acceptedAt: '2026-10-17T09:30:00Z', privacyVersion: '2026-12-v27', termsVersion: '2026-12-v15' },
+      terms: { acceptedAt: '2026-10-17T09:30:00Z', privacyVersion: '2026-12-v28', termsVersion: '2026-12-v16' },
     });
     expect(checkoutBody('plan-plus', { saveCard: null, promotionCode: '' }, at)).not.toHaveProperty('promotionCode');
   });

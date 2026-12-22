@@ -108,8 +108,8 @@ describe('activation', () => {
     expect(Object.keys(body.terms).sort()).toEqual(['acceptedAt', 'privacyVersion', 'termsVersion']);
     expect(body.terms.termsVersion).toBe(MerchantInfo.termsVersion);
     expect(body.terms.privacyVersion).toBe(MerchantInfo.privacyVersion);
-    expect(body.terms.termsVersion).toBe('2026-12-v15');
-    expect(body.terms.privacyVersion).toBe('2026-12-v27');
+    expect(body.terms.termsVersion).toBe('2026-12-v16');
+    expect(body.terms.privacyVersion).toBe('2026-12-v28');
     expect(sent.headers['idempotency-key']).toBe('activate-key-1');
   });
 
