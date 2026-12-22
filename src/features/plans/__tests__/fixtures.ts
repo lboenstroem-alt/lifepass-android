@@ -2,7 +2,15 @@
  * Catalogues for the plans tests, in the API's JSON (the iOS tests'
  * `catalogueWithoutPool` and `pass(...)`). Prices are the catalogue seed's,
  * for the tests only.
+ *
+ * `PRODUCTION_CATALOGUE` and `STAGING_CATALOGUE` are the real answers of
+ * `GET /api/v1/catalog/plans` on 22 Dec 2026 18:35 UTC (test/fixtures/
+ * catalogue), the day after the new packages went on sale: production lists
+ * `tiers: []` and LifePass 6, Daily and Black with Black's guest pass on;
+ * staging lists the legacy tiers AND the new plans, names the third "All
+ * Access" and has the guest pass off.
  */
+import { PRODUCTION_CATALOGUE_JSON, STAGING_CATALOGUE_JSON } from '@test/fixtures/catalogue';
 export interface PassJson {
   readonly slug: string;
   readonly name: string;
@@ -44,7 +52,14 @@ export interface CatalogueJson {
   readonly tiers: readonly TierJson[];
   readonly dayPasses: readonly PassJson[];
   readonly packs: readonly PassJson[];
+  readonly membershipPlans?: readonly object[];
 }
+
+/** Production's answer the day after the launch (the envelope's `data`). */
+export const PRODUCTION_CATALOGUE = PRODUCTION_CATALOGUE_JSON as unknown as CatalogueJson;
+
+/** Staging's answer the same minute: legacy tiers too, "All Access", no guest pass. */
+export const STAGING_CATALOGUE = STAGING_CATALOGUE_JSON as unknown as CatalogueJson;
 
 /**
  * The catalogue as production serves it since the Pool Day Pass went off

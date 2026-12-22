@@ -11,6 +11,15 @@
  * catalogue the cards use, and a signed-in member's own drop-in prices come
  * from their usage block. The generic copy stands alone when either is
  * absent, so the sheet never waits on a read.
+ *
+ * WHILE THE NEW PACKAGES ARE ON SALE (./newPackages.ts `infoSheetMode`) the
+ * answers are the website's questions page, generated from the catalogue the
+ * same way: a sentence per package, in-bundle and premium venues as the FAQ
+ * answers them, and the footer about month-to-month memberships (12-month
+ * and 2-year memberships exist on the website, so "memberships are month to
+ * month" is no longer true). With only Base, Plus and Max listed, today's
+ * sheet with its tier rows. With no catalogue, only the answers that need
+ * none, so nothing on it can be wrong whatever is on sale.
  */
 import { Ionicons } from '@expo/vector-icons';
 import { useRef, type ReactNode, type RefObject } from 'react';
@@ -22,7 +31,8 @@ import { iskPrefix, translate, useT, type Lang } from '../../i18n';
 import { selectUsage, useAppStore } from '../../stores/appStore';
 import { colors } from '../../theme';
 
-import type { CatalogTier, PlanCatalog } from './catalog';
+import type { CatalogTier, MembershipPlan, PlanCatalog } from './catalog';
+import { infoSheetMode, packageSentence, premiumAnswer } from './newPackages';
 
 type TopupPrices = Usage['topup']['prices'];
 
@@ -55,6 +65,9 @@ export default function PlanInfoSheet({ visible, onClose, catalog, returnFocusRe
   const usage = useAppStore(selectUsage);
   const titleRef = useRef<Text>(null);
   const tiers = catalog?.tiers ?? [];
+  const packages = catalog?.membershipPlans ?? [];
+  const mode = infoSheetMode(catalog);
+  const legacy = mode === 'legacy';
   const yourPrices = memberTopupLine(usage?.topup.prices, language);
 
   return (
@@ -81,15 +94,26 @@ export default function PlanInfoSheet({ visible, onClose, catalog, returnFocusRe
         </Pressable>
       </View>
 
-      <Section title={t('plans.info.included.title')} body={t('plans.info.included.body')}>
-        {tiers.length > 0 && (
-          <View style={styles.tiers}>
-            {tiers.map((tier) => (
-              <TierRow key={tier.slug} tier={tier} />
+      {legacy && (
+        <Section title={t('plans.info.included.title')} body={t('plans.info.included.body')}>
+          {tiers.length > 0 && (
+            <View style={styles.tiers}>
+              {tiers.map((tier) => (
+                <TierRow key={tier.slug} tier={tier} />
+              ))}
+            </View>
+          )}
+        </Section>
+      )}
+      {mode === 'packages' && (
+        <Section title={t('plans.info.included.title')}>
+          <View style={styles.tiers} testID="plans.info.packages">
+            {packages.map((plan) => (
+              <PackageRow key={plan.slug} plan={plan} />
             ))}
           </View>
-        )}
-      </Section>
+        </Section>
+      )}
 
       <Section title={t('plans.info.extra.title')} body={t('plans.info.extra.body')}>
         {yourPrices !== null && (
@@ -101,26 +125,49 @@ export default function PlanInfoSheet({ visible, onClose, catalog, returnFocusRe
         )}
       </Section>
 
-      <Section title={t('plans.info.inbundle.title')} body={t('plans.info.inbundle.body')} />
-      <Section title={t('plans.info.premium.title')} body={t('plans.info.premium.body')} />
+      <Section
+        title={t('plans.info.inbundle.title')}
+        body={t(legacy ? 'plans.info.inbundle.body' : 'plans.np.info.inbundle_body')}
+      />
+      <Section
+        title={t('plans.info.premium.title')}
+        body={legacy ? t('plans.info.premium.body') : premiumAnswer(packages, language)}
+      />
 
-      <LPText size={12} color={colors.mutedTextStrong} style={styles.footer}>
-        {t('plans.info.footer')}
+      <LPText size={12} color={colors.mutedTextStrong} style={styles.footer} testID="plans.info.footer">
+        {t(legacy ? 'plans.info.footer' : 'plans.np.info.footer')}
       </LPText>
     </Sheet>
   );
 }
 
-function Section({ title, body, children }: { title: string; body: string; children?: ReactNode }) {
+function Section({ title, body, children }: { title: string; body?: string; children?: ReactNode }) {
   return (
     <View style={styles.section}>
       <LPText size={15} weight="semibold" accessibilityRole="header">
         {title}
       </LPText>
-      <LPText size={13.5} color={colors.paper2} style={styles.body}>
-        {body}
-      </LPText>
+      {body !== undefined && (
+        <LPText size={13.5} color={colors.paper2} style={styles.body}>
+          {body}
+        </LPText>
+      )}
       {children}
+    </View>
+  );
+}
+
+/** A new package: its name, and the questions page's sentence for it. */
+function PackageRow({ plan }: { plan: MembershipPlan }) {
+  const { language } = useT();
+  return (
+    <View style={styles.tier} accessible testID={`plans.info.package.${plan.slug}`}>
+      <LPText size={13.5} weight="semibold">
+        {plan.name}
+      </LPText>
+      <LPText size={13} color={colors.paper2}>
+        {packageSentence(plan, language)}
+      </LPText>
     </View>
   );
 }

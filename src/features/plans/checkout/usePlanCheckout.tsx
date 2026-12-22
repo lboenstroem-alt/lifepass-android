@@ -18,6 +18,12 @@
  *    verified, then the welcome (its button closes Plans), the timeout copy
  *    with the support address, or the quiet "check again" chip (web-first).
  *
+ * A NEW PACKAGE's sheet has the "start today" box above its Continue,
+ * unticked every time the sheet opens (after Kenni, after a refusal, on every
+ * Continue): its Continue waits for the tick, a tap that gets through
+ * unticked sends nothing and says "Tick the box", and the checkout then
+ * carries `immediateStart: true`.
+ *
  * One purchase at a time: Continue is held while a checkout is created, its
  * page is open or it is being verified, and Plans cannot be closed meanwhile
  * (`busy`). The overlay's Cancel lets the member go while the check runs on
@@ -35,15 +41,15 @@ import { useStore } from 'zustand';
 
 import { ctaLabelKey } from '../../../api';
 import { announce, showDialog, type DialogButton } from '../../../components/ui';
-import { t } from '../../../i18n';
+import { currentLanguage, t } from '../../../i18n';
 import { useRefusalStep } from '../../../navigation/refusalSteps';
 import { useAppStore } from '../../../stores/appStore';
 
-import { isSubscription, type Plan } from '../plans';
+import { isNewPackage, isSubscription, type Plan } from '../plans';
 import CheckPurchaseChip from './CheckPurchaseChip';
 import { PlanCheckoutModel, type CheckoutIssue, type CheckoutWelcome, type PlanCheckoutState } from './checkoutModel';
 import type { PlanCheckout, PlanCheckoutEvents } from './contract';
-import { discountCodeMessageKey } from './discountCode';
+import { discountCodeMessage } from './discountCode';
 import PaymentSheet from './PaymentSheet';
 import { plansOffersRefusalStep } from './refusalSteps';
 import VerificationOverlay from './VerificationOverlay';
@@ -119,9 +125,11 @@ export function usePlanCheckout(events: PlanCheckoutEvents): PlanCheckout {
 
   const [sheet, setSheet] = useState<SheetState | null>(null);
   const [saveCard, setSaveCard] = useState(true);
+  const [startToday, setStartToday] = useState(false);
   // Read synchronously by the taps (a state value lags a render behind).
   const sheetRef = useRef<SheetState | null>(null);
   const saveCardRef = useRef(true);
+  const startTodayRef = useRef(false);
   const showSheet = useCallback((next: SheetState | null) => {
     sheetRef.current = next;
     setSheet(next);
@@ -157,10 +165,14 @@ export function usePlanCheckout(events: PlanCheckoutEvents): PlanCheckout {
         void model.purchasePlan(plan).then(followCreate);
         return;
       }
-      // A fresh sheet: the switch back ON, and an empty box or the code
-      // typed before Kenni interrupted the purchase.
+      // A fresh sheet: the switch back ON, the "start today" box unticked,
+      // and an empty box or the code typed before Kenni interrupted the
+      // purchase.
       saveCardRef.current = true;
       setSaveCard(true);
+      startTodayRef.current = false;
+      setStartToday(false);
+      model.clearStartTodayProblem();
       model.clearDiscountCode();
       model.setDiscountCode(discountCode);
       showSheet({ plan, visible: true });
@@ -175,21 +187,38 @@ export function usePlanCheckout(events: PlanCheckoutEvents): PlanCheckout {
 
   const continueToPayment = useCallback(() => {
     const plan = sheetRef.current?.plan;
+    if (!plan) return;
+    const newPackage = isNewPackage(plan);
+    // A new package asks for the "start today" box first: an unticked tap
+    // sends nothing and says why (Continue is disabled until then, so this
+    // is a tap that got through anyway).
+    if (newPackage && !startTodayRef.current) {
+      model.refuseUntickedStart();
+      announce(t('plans.np.err.start_today'));
+      return;
+    }
     // Taken here, before any await: a quick second tap would otherwise
     // create a second checkout session.
-    if (!plan || !model.claimCheckout()) return;
+    if (!model.claimCheckout()) return;
     const saveCardChoice = isSubscription(plan) ? null : saveCardRef.current;
     const code = model.state.discountCode;
-    void model.purchasePlan(plan, { saveCard: saveCardChoice, promotionCode: code }).then(() => {
-      const problem = model.state.discountCodeProblem;
-      if (problem) {
-        // TalkBack hears why on every refused attempt (the same refusal twice
-        // is still news to the listener); the sheet stays, code and all.
-        announce(t(discountCodeMessageKey(problem)));
-        return;
-      }
-      if (mounted.current) closeSheet();
-    });
+    void model
+      .purchasePlan(plan, { saveCard: saveCardChoice, promotionCode: code, immediateStart: newPackage })
+      .then(() => {
+        const problem = model.state.discountCodeProblem;
+        if (problem) {
+          // TalkBack hears why on every refused attempt (the same refusal twice
+          // is still news to the listener); the sheet stays, code and all.
+          announce(discountCodeMessage(problem, model.state.discountCodeProblemParams, currentLanguage()));
+          return;
+        }
+        if (model.state.startTodayProblem) {
+          // The server wants the "start today" request: the sheet stays and says so.
+          announce(t('plans.np.err.start_today'));
+          return;
+        }
+        if (mounted.current) closeSheet();
+      });
   }, [model, closeSheet]);
 
   const onSheetClosed = useCallback(() => {
@@ -202,6 +231,15 @@ export function usePlanCheckout(events: PlanCheckoutEvents): PlanCheckout {
     saveCardRef.current = value;
     setSaveCard(value);
   }, []);
+
+  const onStartTodayChange = useCallback(
+    (value: boolean) => {
+      startTodayRef.current = value;
+      setStartToday(value);
+      if (value) model.clearStartTodayProblem();
+    },
+    [model],
+  );
 
   // ---- The alerts ----------------------------------------------------------
 
@@ -275,6 +313,10 @@ export function usePlanCheckout(events: PlanCheckoutEvents): PlanCheckout {
           discountCode={state.discountCode}
           onDiscountCodeChange={(code) => model.setDiscountCode(code)}
           problem={state.discountCodeProblem}
+          problemParams={state.discountCodeProblemParams}
+          startToday={startToday}
+          onStartTodayChange={onStartTodayChange}
+          startTodayProblem={state.startTodayProblem}
           codeFieldFocusRequest={state.codeFieldFocusRequest}
           onClearCode={() => model.clearCodeTapped()}
           creating={state.isLoading || state.checkoutInFlight}

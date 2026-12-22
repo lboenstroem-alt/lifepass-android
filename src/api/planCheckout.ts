@@ -11,6 +11,13 @@
  * figure at checkout. A partner discount code (already normalised by the
  * caller) rides membership AND pass checkouts; the server refuses one it
  * cannot honour with a 400 (`discount_code_*`), thrown as a `ProblemError`.
+ *
+ * A NEW PACKAGE (LifePass 6, Daily, Black; since API 0.64.0) also carries
+ * `immediateStart: true`, the member's "start today" request from the
+ * payment sheet (`400 immediate_start_request_required` without it). The app
+ * sells the month-to-month options only, so it never sends `commitment` (the
+ * 12-month and 2-year disclosure is the website's to show), `trial` or any
+ * offer's attestation (docs/05, "Commitments").
  */
 import { MerchantInfo } from '../config/merchantInfo';
 import { translate, currentLanguage } from '../i18n';
@@ -38,6 +45,11 @@ export interface CheckoutOptions {
   readonly saveCard?: boolean | null;
   /** A partner discount code, already normalised; empty or null sends nothing. */
   readonly promotionCode?: string | null;
+  /**
+   * The member ticked "I ask for my membership to start today" (a new
+   * package): sends `immediateStart: true`. Absent or false sends nothing.
+   */
+  readonly immediateStart?: boolean;
 }
 
 /** The checkout's body (`POST /payments/checkout-sessions`), for the contract test. */
@@ -48,6 +60,7 @@ export function checkoutBody(productSlug: string, options: CheckoutOptions = {},
     cancelUrl: PAYMENT_CANCEL_URL,
     ...(options.saveCard != null ? { saveCard: options.saveCard } : {}),
     ...(options.promotionCode ? { promotionCode: options.promotionCode } : {}),
+    ...(options.immediateStart === true ? { immediateStart: true } : {}),
     // Dispute evidence: the documents this purchase is agreed under
     // (src/config/merchantInfo.ts).
     terms: {

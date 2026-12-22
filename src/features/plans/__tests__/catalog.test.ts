@@ -15,11 +15,26 @@ import { api, Reply, type StubReply } from '@test/server';
 
 import { installStubApiClient, replyFromContract, stubApiClientPerTest } from '../../../api/testing';
 import { iskPrefix } from '../../../i18n';
-import { decodePlanCatalog, fetchPlanCatalog, passSlugs, priceIskForSlug, tierForSlug } from '../catalog';
-import { currentPlanCatalog, loadPlanCatalog, resetPlanCatalog } from '../catalogStore';
+import {
+  decodePlanCatalog,
+  fetchPlanCatalog,
+  monthToMonthOption,
+  passSlugs,
+  priceIskForSlug,
+  tierForSlug,
+} from '../catalog';
+import {
+  catalogFailureKey,
+  currentPlanCatalog,
+  currentPlanCatalogFailure,
+  loadPlanCatalog,
+  resetPlanCatalog,
+  retryPlanCatalog,
+} from '../catalogStore';
 import { displayName, planForSlug, VISITOR_PACKAGES, visitorPasses } from '../plans';
 import { priceLabel } from '../pricing';
-import { catalogue, CATALOGUE_WITHOUT_POOL, pass } from './fixtures';
+import { catalogue, CATALOGUE_WITHOUT_POOL, pass, PRODUCTION_CATALOGUE, STAGING_CATALOGUE } from './fixtures';
+import { HttpStatusError, ProblemError, TransportError } from '../../../api';
 
 stubApiClientPerTest();
 
@@ -38,8 +53,8 @@ async function waitForRequest(path: string): Promise<void> {
   expect(api.sentAll(path, 'GET')).toHaveLength(1);
 }
 
-/** The passes without a catalogue: the built-in list, in its order, without the pool pass. */
-const FALLBACK_IDS = ['pass-explorer', 'pass-adventurer', 'pass-local', 'pass-day-gym', 'pass-day-studio'];
+/** The passes without a catalogue: the built-in list, in its order, without the pool and studio passes. */
+const FALLBACK_IDS = ['pass-explorer', 'pass-adventurer', 'pass-local', 'pass-day-gym'];
 
 describe('which passes get a card', () => {
   it('production now: the pool pass is not in the catalogue, so it gets no card; packs first', async () => {
@@ -236,5 +251,142 @@ describe('joining the catalogue to the cards', () => {
     expect([...passSlugs(read)].sort()).toEqual(
       ['pass-adventurer', 'pass-day-gym', 'pass-day-studio', 'pass-explorer', 'pass-local'].sort(),
     );
+  });
+});
+
+describe('the new packages (membershipPlans, since API 0.64.0)', () => {
+  const production = decodePlanCatalog(PRODUCTION_CATALOGUE);
+  const daily = () => (PRODUCTION_CATALOGUE.membershipPlans as Record<string, unknown>[])[1]!;
+
+  it("reads production's answer of 22 Dec 2026: three plans in the server's order, every rule and option", () => {
+    expect(production.tiers).toEqual([]);
+    expect(production.membershipPlans.map((p) => [p.slug, p.name, p.popular])).toEqual([
+      ['lifepass-6', 'LifePass 6', false],
+      ['daily', 'Daily', true],
+      ['all-access', 'Black', false],
+    ]);
+    expect(production.membershipPlans[2]).toEqual({
+      slug: 'all-access',
+      name: 'Black',
+      popular: false,
+      rules: {
+        monthlyVisits: null,
+        pools: 'included',
+        visitsPerDay: 1,
+        openBookings: 8,
+        priorityBooking: true,
+        lagoons: 'member_price',
+        freeBoutiqueClasses: { perMonth: 4, scope: 'total' },
+        guestPassesPerWeek: 1,
+        noShowFeeIsk: null,
+      },
+      options: [
+        { productSlug: 'plan-all-access', commitmentMonths: 0, monthlyPriceIsk: 49_900, termTotalIsk: null, trialAvailable: true },
+        { productSlug: 'plan-all-access-12m', commitmentMonths: 12, monthlyPriceIsk: 44_900, termTotalIsk: 538_800, trialAvailable: true },
+        { productSlug: 'plan-all-access-24m', commitmentMonths: 24, monthlyPriceIsk: 41_900, termTotalIsk: 1_005_600, trialAvailable: true },
+      ],
+    });
+    // The passes still read beside them.
+    expect([...passSlugs(production)].sort()).toEqual(['pass-adventurer', 'pass-day-gym', 'pass-explorer', 'pass-local']);
+  });
+
+  it("reads staging's answer: the legacy tiers AND the new plans, the third named as the server names it", () => {
+    const staging = decodePlanCatalog(STAGING_CATALOGUE);
+    expect(staging.tiers.map((t) => t.slug)).toEqual(['base', 'plus', 'max']);
+    expect(staging.membershipPlans.map((p) => p.name)).toEqual(['LifePass 6', 'Daily', 'All Access']);
+    expect(staging.membershipPlans[2]!.rules.guestPassesPerWeek).toBe(0);
+  });
+
+  it('is lenient: absent or not a list is no plan, and the rest of the catalogue still reads', () => {
+    const { membershipPlans: _gone, ...older } = PRODUCTION_CATALOGUE;
+    expect(decodePlanCatalog(older).membershipPlans).toEqual([]);
+    expect(decodePlanCatalog({ ...PRODUCTION_CATALOGUE, membershipPlans: 'soon' }).membershipPlans).toEqual([]);
+    expect(decodePlanCatalog({ ...PRODUCTION_CATALOGUE, membershipPlans: null }).packs).toHaveLength(3);
+  });
+
+  it('drops one malformed plan on its own, and one malformed option on its own', () => {
+    const plans = PRODUCTION_CATALOGUE.membershipPlans as Record<string, unknown>[];
+    const brokenPlan = { ...plans[0], rules: { ...(plans[0]!.rules as object), visitsPerDay: '1' } };
+    const dailyOptions = daily().options as Record<string, unknown>[];
+    const brokenOption = { ...daily(), options: [dailyOptions[0], { ...dailyOptions[1], monthlyPriceIsk: null }, dailyOptions[2]] };
+    const read = decodePlanCatalog({ ...PRODUCTION_CATALOGUE, membershipPlans: [brokenPlan, brokenOption, 'nope', plans[2]] });
+    expect(read.membershipPlans.map((p) => p.slug)).toEqual(['daily', 'all-access']);
+    expect(read.membershipPlans[0]!.options.map((o) => o.commitmentMonths)).toEqual([0, 24]);
+    // The passes are not lost with them.
+    expect(read.packs).toHaveLength(3);
+  });
+
+  it('reads an enum value this build does not know as a plain string, never a failure', () => {
+    const plans = PRODUCTION_CATALOGUE.membershipPlans as Record<string, unknown>[];
+    const future = {
+      ...plans[2],
+      rules: {
+        ...(plans[2]!.rules as object),
+        lagoons: 'visit_and_surcharge',
+        pools: 'separate',
+        freeBoutiqueClasses: { perMonth: 2, scope: 'per_studio' },
+      },
+    };
+    const read = decodePlanCatalog({ ...PRODUCTION_CATALOGUE, membershipPlans: [future] });
+    expect(read.membershipPlans[0]!.rules).toEqual(
+      expect.objectContaining({ lagoons: 'visit_and_surcharge', pools: 'separate', freeBoutiqueClasses: { perMonth: 2, scope: 'per_studio' } }),
+    );
+  });
+
+  it('a card buys the month-to-month option, found by its months, never by its place', () => {
+    const options = daily().options as Record<string, unknown>[];
+    const reordered = decodePlanCatalog({ ...PRODUCTION_CATALOGUE, membershipPlans: [{ ...daily(), options: [options[2], options[0], options[1]] }] });
+    expect(monthToMonthOption(reordered.membershipPlans[0]!)?.productSlug).toBe('plan-daily');
+    const termsOnly = decodePlanCatalog({ ...PRODUCTION_CATALOGUE, membershipPlans: [{ ...daily(), options: [options[1], options[2]] }] });
+    expect(monthToMonthOption(termsOnly.membershipPlans[0]!)).toBeNull();
+  });
+
+  it('prices the month-to-month product by its slug, and never a 12-month or 2-year one', () => {
+    expect(priceIskForSlug(production, 'plan-lifepass-6')).toBe(8_900);
+    expect(priceIskForSlug(production, 'plan-daily')).toBe(19_900);
+    expect(priceIskForSlug(production, 'plan-all-access')).toBe(49_900);
+    expect(priceIskForSlug(production, 'plan-daily-12m')).toBeNull();
+    expect(priceIskForSlug(production, 'plan-plus')).toBeNull();
+  });
+});
+
+describe('a read that fails with nothing on screen', () => {
+  it('is kept as its reason, for the memberships tab to say; the next good read clears it', async () => {
+    serveCatalogue(null);
+    await loadPlanCatalog();
+    expect(currentPlanCatalogFailure()).toBe('error.server');
+    serveCatalogue(PRODUCTION_CATALOGUE);
+    const retry = retryPlanCatalog();
+    // Back to loading while the read is out.
+    expect(currentPlanCatalogFailure()).toBeNull();
+    await retry;
+    expect(currentPlanCatalogFailure()).toBeNull();
+    expect(currentPlanCatalog()?.membershipPlans).toHaveLength(3);
+  });
+
+  it('a re-read that fails while a catalogue is on screen says nothing; a new visit forgets a failure', async () => {
+    serveCatalogue(PRODUCTION_CATALOGUE);
+    await loadPlanCatalog();
+    serveCatalogue(null);
+    await loadPlanCatalog();
+    expect(currentPlanCatalogFailure()).toBeNull();
+    expect(currentPlanCatalog()).not.toBeNull();
+
+    resetPlanCatalog();
+    await loadPlanCatalog();
+    expect(currentPlanCatalogFailure()).toBe('error.server');
+    resetPlanCatalog();
+    expect(currentPlanCatalogFailure()).toBeNull();
+  });
+
+  it("names the cause in the app's own words: offline, network, our side, anything else", () => {
+    expect(catalogFailureKey(new TransportError('offline'))).toBe('error.offline');
+    expect(catalogFailureKey(new TransportError('timeout'))).toBe('error.network');
+    expect(catalogFailureKey(new ProblemError({ type: 'https://lifepass.is/problems/package_launch_unavailable', status: 503 }, 503))).toBe(
+      'error.server',
+    );
+    expect(catalogFailureKey(new HttpStatusError(502, '<html>'))).toBe('error.server');
+    expect(catalogFailureKey(new ProblemError({ type: 'https://lifepass.is/problems/not_found', status: 404 }, 404))).toBe('error.generic');
+    expect(catalogFailureKey(new Error('decode'))).toBe('error.generic');
   });
 });

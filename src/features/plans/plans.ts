@@ -21,6 +21,8 @@
  */
 import { lookup, pluralKey, type Lang } from '../../i18n';
 
+import type { MembershipRules } from './catalog';
+
 export type PlanMode = 'subscription' | 'pass';
 
 /** One line of what a card includes. */
@@ -32,10 +34,28 @@ export type PlanFeature =
   /** "Valid 60 days" / "60 daga gildistími". */
   | { readonly kind: 'validDays'; readonly days: number };
 
+/**
+ * What a new package's card is built from (LifePass 6, Daily, Black): its
+ * catalogue entry, read when the card was made (./newPackages.ts).
+ */
+export interface PackageFacts {
+  /** The plan's own slug (`lifepass-6`, `daily`, `all-access`): what `usage.tier` says. */
+  readonly slug: string;
+  readonly rules: MembershipRules;
+  /** The month-to-month option's price, the one the card sells. */
+  readonly monthlyPriceIsk: number;
+}
+
 export interface Plan {
-  /** The v1 product slug (the checkout `productSlug`). */
+  /**
+   * The v1 product slug (the checkout `productSlug`). For a new package, its
+   * month-to-month option's (`plan-daily`), never the plan slug (`daily`).
+   */
   readonly id: string;
-  /** The product name, the same in both languages (Base, Explorer, ...). A day pass is shown by `nameKey`. */
+  /**
+   * The product name, the same in both languages (Base, Explorer, ...). A day
+   * pass is shown by `nameKey`; a new package by the server's name, as is.
+   */
   readonly name: string;
   /**
    * A name that depends on the language (the day passes), as `<nameKey>.name`
@@ -44,12 +64,14 @@ export interface Plan {
    * product name.
    */
   readonly nameKey?: string;
-  /** The line beside the name ("The regular" / "Fastagesturinn"). */
-  readonly subtitleKey: string;
+  /** The line beside the name ("The regular" / "Fastagesturinn"); a new package has none. */
+  readonly subtitleKey: string | null;
   /** What's included: qualitative (no invented credits or prices). Pass visit counts are fixed by the product. */
   readonly features: readonly PlanFeature[];
   readonly isPopular: boolean;
   readonly mode: PlanMode;
+  /** Set on a new package's card only (a membership, `mode` subscription). */
+  readonly package?: PackageFacts;
 }
 
 const line = (key: string): PlanFeature => ({ kind: 'line', key });
@@ -85,6 +107,14 @@ export function isSubscription(plan: Plan): boolean {
 }
 
 /**
+ * A new package's card (LifePass 6, Daily, Black): a membership whose
+ * checkout asks for the "start today" box and sends `immediateStart`.
+ */
+export function isNewPackage(plan: Plan): boolean {
+  return plan.package !== undefined;
+}
+
+/**
  * A single-day pass (`pass-day-*`), as opposed to a multi-visit pack. The
  * terms line under the cards names which one is selected.
  */
@@ -102,9 +132,9 @@ export function continueName(plan: Plan, lang: Lang): string {
   return plan.nameKey ? lookup(`${plan.nameKey}.with`, lang) : plan.name;
 }
 
-/** The subtitle in `lang`. */
-export function subtitle(plan: Plan, lang: Lang): string {
-  return lookup(plan.subtitleKey, lang);
+/** The subtitle in `lang`, or null for a card with none (a new package). */
+export function subtitle(plan: Plan, lang: Lang): string | null {
+  return plan.subtitleKey ? lookup(plan.subtitleKey, lang) : null;
 }
 
 /** The static feature lines in `lang` (a membership card adds the live tier facts in front: ./pricing.ts). */
@@ -114,13 +144,19 @@ export function featureLines(plan: Plan, lang: Lang): string[] {
 
 /** Every string key this plan's copy reads (the copy tests check each exists in both languages). */
 export function copyKeys(plan: Plan): string[] {
-  const keys = [plan.subtitleKey, ...plan.features.flatMap(featureKeys)];
+  const keys = [...(plan.subtitleKey ? [plan.subtitleKey] : []), ...plan.features.flatMap(featureKeys)];
   if (plan.nameKey) keys.push(`${plan.nameKey}.name`, `${plan.nameKey}.with`);
   return keys;
 }
 
 // ---------------------------------------------------------------------------
 // Subscriptions (monthly, no minimum commitment)
+//
+// LEGACY SINCE 21 DECEMBER 2026. Base, Plus and Max are closed to new members
+// (`404 product_not_on_sale`, `reason: plan_closed`) while the new packages
+// are on sale. These cards are drawn only while the catalogue lists the
+// legacy `tiers` and no `membershipPlans` (before a launch, or after staff
+// take the new packages off sale): ./newPackages.ts decides.
 
 // Subscription features carry the QUALITATIVE tail only. The visit numbers
 // ("10 gym & studio visits a month", pool visits, the per-day limit) are put
@@ -212,8 +248,9 @@ export const VISITOR_PACKAGES: readonly Plan[] = [
     isPopular: false,
     mode: 'pass',
   },
-  // OFF SALE since 6 October 2026 (`OFF_SALE_SLUGS`): kept for its copy, so
-  // the card comes back as soon as the catalogue lists it again.
+  // OFF SALE since 6 October 2026 (`OFF_SALE_SLUGS`), as the Studio Day Pass
+  // above since 28 October 2026: kept for its copy, so the card comes back as
+  // soon as the catalogue lists it again.
   {
     id: 'pass-day-pool',
     name: 'Pool Day Pass',
@@ -228,13 +265,13 @@ export const VISITOR_PACKAGES: readonly Plan[] = [
 export const ALL_PLANS: readonly Plan[] = [...SUBSCRIPTION_PLANS, ...VISITOR_PACKAGES];
 
 /**
- * Passes known to be off sale: the Pool Day Pass since 6 October 2026
- * (`metadata.onSale: false`, `is_public = false`; checkout refuses it with
- * `404 product_not_on_sale`). Without a catalogue (not answered yet, offline,
- * a failed read) they get no card; only the catalogue listing one again
- * brings its card back.
+ * Passes known to be off sale: the Pool Day Pass since 6 October 2026 and the
+ * Studio Day Pass since 28 October 2026 (`metadata.onSale: false`,
+ * `is_public = false`; checkout refuses them with `404 product_not_on_sale`).
+ * Without a catalogue (not answered yet, offline, a failed read) they get no
+ * card; only the catalogue listing one again brings its card back.
  */
-export const OFF_SALE_SLUGS: ReadonlySet<string> = new Set(['pass-day-pool']);
+export const OFF_SALE_SLUGS: ReadonlySet<string> = new Set(['pass-day-pool', 'pass-day-studio']);
 
 /** The passes shown while there is no catalogue: the built-in list without the passes known to be off sale. */
 export function fallbackVisitorPasses(): Plan[] {

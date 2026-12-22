@@ -12,6 +12,12 @@
  *
  * The popular card is tinted with a "Most popular" badge; the selected card
  * has the accent border.
+ *
+ * A NEW PACKAGE (LifePass 6, Daily, Black) is the website's card: the
+ * server's name with no subtitle, its month-to-month price with "per month,
+ * cancel any month" under it, then label and value rows built from the
+ * plan's rules (./newPackages.ts), the rows Black adds in bold, then the eID
+ * line as on every membership.
  */
 import { Ionicons } from '@expo/vector-icons';
 import { Pressable, StyleSheet, View } from 'react-native';
@@ -21,6 +27,7 @@ import { useT } from '../../i18n';
 import { colors } from '../../theme';
 
 import type { PlanCatalog } from './catalog';
+import { packageCardRows, UNDER_PRICE_KEY, type PackageRow } from './newPackages';
 import { displayName, isSubscription, subtitle, type Plan } from './plans';
 import { cardFeatureLines, priceLabel } from './pricing';
 import { withOpacity } from './tint';
@@ -38,8 +45,11 @@ const POPULAR_BORDER = withOpacity(colors.rust, 0.4);
 export default function PlanCard({ plan, catalog, selected, onPress }: PlanCardProps) {
   const { t, language } = useT();
   const price = priceLabel(plan, catalog);
-  const lines = cardFeatureLines(plan, catalog, language);
+  const facts = plan.package;
+  const lines = facts ? [] : cardFeatureLines(plan, catalog, language);
+  const rows = facts ? packageCardRows(facts.rules, language) : [];
   const membership = isSubscription(plan);
+  const sub = subtitle(plan, language);
 
   return (
     <Pressable
@@ -66,34 +76,44 @@ export default function PlanCard({ plan, catalog, selected, onPress }: PlanCardP
           >
             {displayName(plan, language)}
           </LPText>
-          <LPText size={13} color={colors.mutedTextStrong} numberOfLines={1} style={styles.subtitle}>
-            {subtitle(plan, language)}
-          </LPText>
+          {sub !== null && (
+            <LPText size={13} color={colors.mutedTextStrong} numberOfLines={1} style={styles.subtitle}>
+              {sub}
+            </LPText>
+          )}
         </View>
         {price !== null && (
-          <View style={styles.priceBlock}>
+          <View style={[styles.priceBlock, facts && styles.packagePriceBlock]}>
             <LPText size={17} weight="semibold">
               {price}
             </LPText>
             {membership && (
-              <LPText size={10} color={colors.mutedTextStrong}>
-                {t('plans.per_month')}
+              <LPText size={10} color={colors.mutedTextStrong} align="right" testID={facts ? 'plans.np.under_price' : undefined}>
+                {t(facts ? UNDER_PRICE_KEY : 'plans.per_month')}
               </LPText>
             )}
           </View>
         )}
       </View>
 
-      <View style={styles.lines}>
-        {lines.map((text) => (
-          <View key={text} style={styles.line}>
-            <Ionicons name="checkmark" size={11} color={colors.signal} style={styles.lineIcon} />
-            <LPText size={12.5} color={colors.paper2} style={styles.lineText}>
-              {text}
-            </LPText>
-          </View>
-        ))}
-      </View>
+      {facts ? (
+        <View style={styles.rows} testID={`plans.np.rows.${plan.id}`}>
+          {rows.map((row) => (
+            <PackageRowView key={`${row.label}:${row.value}`} row={row} />
+          ))}
+        </View>
+      ) : (
+        <View style={styles.lines}>
+          {lines.map((text) => (
+            <View key={text} style={styles.line}>
+              <Ionicons name="checkmark" size={11} color={colors.signal} style={styles.lineIcon} />
+              <LPText size={12.5} color={colors.paper2} style={styles.lineText}>
+                {text}
+              </LPText>
+            </View>
+          ))}
+        </View>
+      )}
 
       {membership && (
         <View style={styles.line}>
@@ -112,6 +132,40 @@ export default function PlanCard({ plan, catalog, selected, onPress }: PlanCardP
         </View>
       )}
     </Pressable>
+  );
+}
+
+/**
+ * A row of a new package's card: the label on the left, the value on the
+ * right, one stop for TalkBack ("Visits, 6/mo"). A strong row (what Black adds
+ * to Daily) is bold, its label in the card's full tone.
+ */
+function PackageRowView({ row }: { row: PackageRow }) {
+  return (
+    <View
+      style={styles.row}
+      accessible
+      accessibilityLabel={`${row.label}, ${row.value}`}
+      testID={row.strong ? 'plans.np.row.strong' : 'plans.np.row'}
+    >
+      <LPText
+        size={12.5}
+        weight={row.strong ? 'bold' : 'regular'}
+        color={row.strong ? colors.paper : colors.paper2}
+        style={styles.rowLabel}
+      >
+        {row.label}
+      </LPText>
+      <LPText
+        size={12.5}
+        weight={row.strong ? 'bold' : 'medium'}
+        color={colors.paper}
+        align="right"
+        style={styles.rowValue}
+      >
+        {row.value}
+      </LPText>
+    </View>
   );
 }
 
@@ -140,7 +194,13 @@ const styles = StyleSheet.create({
   name: { flexShrink: 1, maxWidth: '100%' },
   subtitle: { flexShrink: 1, paddingBottom: 5 },
   priceBlock: { alignItems: 'flex-end', paddingTop: 8 },
+  // "per month, cancel any month" wraps under the price rather than pushing the name.
+  packagePriceBlock: { maxWidth: '50%' },
   lines: { gap: 6 },
+  rows: { gap: 7 },
+  row: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 16 },
+  rowLabel: { flexShrink: 1 },
+  rowValue: { flexShrink: 0, maxWidth: '60%' },
   line: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
   lineIcon: { marginTop: 4 },
   lineText: { flex: 1 },

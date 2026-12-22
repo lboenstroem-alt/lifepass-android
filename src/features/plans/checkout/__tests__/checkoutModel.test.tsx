@@ -29,7 +29,11 @@ import {
 import { openHostedPage } from '../../../../payments/hostedPage';
 import { useAppStore } from '../../../../stores/appStore';
 import { MEMBER_A, PLUS_SUBSCRIPTION } from '../../../../stores/__tests__/storeHarness';
+import { decodePlanCatalog } from '../../catalog';
+import { resetPlanCatalog, setPlanCatalogForTests } from '../../catalogStore';
+import { packageCards } from '../../newPackages';
 import { planForSlug } from '../../plans';
+import { PRODUCTION_CATALOGUE } from '../../__tests__/fixtures';
 import { PlanCheckoutModel, resetPlanChecksForTests } from '../checkoutModel';
 import {
   discountCodeMessageKey,
@@ -448,16 +452,18 @@ describe('the checkout and its return (PlansCheckoutTests)', () => {
 
   it('a purchase refusal keeps the next step its row defines, and the step goes with its alert (testAPurchaseRefusalKeepsItsNextStep)', async () => {
     const cases: [string, string, string][] = [
-      ['subscription_already_exists_for_profile', 'refusal.has_membership', 'manageMembership'],
-      ['account_deletion_scheduled', 'refusal.deletion', 'cancelDeletion'],
-      ['account_pending_deletion', 'refusal.deletion', 'cancelDeletion'],
-      ['trial_no_longer_available', 'refusal.trial_gone', 'seePlans'],
+      // Base, Plus and Max keep today's words while they are sold (a new
+      // package's own sentence is in "a new package" below).
+      ['subscription_already_exists_for_profile', en('refusal.has_membership'), 'manageMembership'],
+      ['account_deletion_scheduled', en('refusal.deletion'), 'cancelDeletion'],
+      ['account_pending_deletion', en('refusal.deletion'), 'cancelDeletion'],
+      ['trial_no_longer_available', en('refusal.trial_gone'), 'seePlans'],
     ];
     const vm = model();
-    for (const [code, key, cta] of cases) {
+    for (const [code, message, cta] of cases) {
       answerCheckout(Reply.problem(409, code, { detail: `Server English for ${code}.` }));
       await vm.purchasePlan(plus);
-      expect([code, vm.state.error]).toEqual([code, { message: en(key), cta }]);
+      expect([code, vm.state.error]).toEqual([code, { message, cta }]);
       expect(vm.state.checkoutReady).toBe(false);
       vm.dismissError();
       expect(vm.state.error).toBeNull();
@@ -836,5 +842,119 @@ describe('the return on Android', () => {
     await vm.purchasePlan(planForSlug('pass-day-gym')!, { saveCard: true });
     await vm.openCheckout();
     expect(vm.state.welcome).toEqual({ name: 'Rækt dagspassi', isPass: true });
+  });
+});
+
+// ---------------------------------------------------------------------------
+// The new packages (LifePass 6, Daily, Black): month to month, "start today",
+// and their refusals in the website's words.
+
+describe('a new package', () => {
+  const production = decodePlanCatalog(PRODUCTION_CATALOGUE);
+  const daily = packageCards(production)[1]!;
+
+  beforeEach(() => setPlanCatalogForTests(production));
+  afterEach(() => resetPlanCatalog());
+
+  it('buys the month-to-month product with immediateStart, and never a term, a trial or an offer', async () => {
+    answerCheckout(OPENED);
+    const vm = model();
+    await vm.purchasePlan(daily, { immediateStart: true });
+    const sent = expectSentToMatchContract('POST', '/payments/checkout-sessions');
+    const body = sent.body as Record<string, unknown>;
+    expect(body.productSlug).toBe('plan-daily');
+    expect(body.immediateStart).toBe(true);
+    expect(Object.keys(body).sort()).toEqual(['cancelUrl', 'immediateStart', 'productSlug', 'successUrl', 'terms']);
+    expect(vm.state.checkoutReady).toBe(true);
+  });
+
+  it('a pass or a legacy card never sends immediateStart', async () => {
+    answerCheckout(OPENED);
+    await model().purchasePlan(plus);
+    await model().purchasePlan(explorer, { saveCard: true });
+    expect(checkouts().map((r) => 'immediateStart' in (r.body as object))).toEqual([false, false]);
+  });
+
+  it('each refusal in the website\'s words, with its next step', async () => {
+    const vm = model();
+    const cases: [number, string, Record<string, unknown>, string, string | null][] = [
+      [403, 'membership_requires_adult', {}, en('plans.np.err.adult'), null],
+      [404, 'product_not_on_sale', { reason: 'plan_closed' }, en('plans.np.err.plan_closed'), null],
+      [404, 'product_not_on_sale', { reason: 'paused' }, en('plans.np.err.paused'), null],
+      [404, 'product_not_on_sale', { reason: 'not_yet_on_sale' }, en('plans.np.err.not_yet_on_sale'), null],
+      [404, 'product_not_on_sale', {}, en('plans.np.err.not_yet_on_sale'), null],
+      [409, 'kling_price_mismatch', {}, en('plans.np.err.kling_price'), null],
+      [503, 'package_launch_unavailable', {}, en('plans.np.err.launch_unavailable'), null],
+      [
+        409,
+        'subscription_already_exists_for_profile',
+        {},
+        en('plans.np.err.has_membership', { address: MerchantInfo.membershipChangesEmail }),
+        'manageMembership',
+      ],
+      [
+        409,
+        'subscription_already_exists_for_profile',
+        { reason: 'company_free_month', endsAt: '2027-01-15T12:00:00.000Z' },
+        en('plans.np.err.free_month', { date: '15 Jan 2027' }),
+        null,
+      ],
+      [409, 'subscription_already_exists_for_profile', { reason: 'payment_being_checked' }, en('plans.np.err.payment_checked'), null],
+      // Not a membership refusal of its own: the table's words, as before.
+      [409, 'account_deletion_scheduled', {}, en('refusal.deletion'), 'cancelDeletion'],
+    ];
+    for (const [status, code, extra, message, cta] of cases) {
+      answerCheckout(Reply.problem(status, code, extra));
+      await vm.purchasePlan(daily, { immediateStart: true });
+      expect([code, extra, vm.state.error]).toEqual([code, extra, { message, cta }]);
+      expect(vm.state.needsKennitalaVerification).toBe(false);
+      vm.dismissError();
+    }
+  });
+
+  it('a package off sale reads the catalogue again; a pass off sale keeps the pass sentence', async () => {
+    api.on('GET', '/catalog/plans', Reply.ok(PRODUCTION_CATALOGUE));
+    const vm = model();
+    answerCheckout(Reply.problem(404, 'product_not_on_sale', { reason: 'plan_closed' }));
+    await vm.purchasePlan(daily, { immediateStart: true });
+    expect(vm.catalogRefresh).not.toBeNull();
+    await vm.catalogRefresh;
+    expect(api.sentAll('/catalog/plans', 'GET')).toHaveLength(1);
+    vm.dismissError();
+
+    await vm.purchasePlan(explorer);
+    expect(vm.state.error?.message).toBe(en('plans.err.not_on_sale'));
+  });
+
+  it('the start-today refusal stays in the sheet; a new attempt clears it', async () => {
+    const vm = model();
+    answerCheckout(Reply.problem(400, 'immediate_start_request_required'));
+    await vm.purchasePlan(daily, { immediateStart: true });
+    expect(vm.state.startTodayProblem).toBe(true);
+    expect(vm.state.error).toBeNull();
+    answerCheckout(OPENED);
+    await vm.purchasePlan(daily, { immediateStart: true });
+    expect(vm.state.startTodayProblem).toBe(false);
+    // A tap that got through unticked sends nothing and says why.
+    vm.refuseUntickedStart();
+    expect(vm.state.startTodayProblem).toBe(true);
+    vm.clearStartTodayProblem();
+    expect(vm.state.startTodayProblem).toBe(false);
+  });
+
+  it('the code refusals under the box name the code and the packages', async () => {
+    const vm = model();
+    answerCheckout(Reply.problem(400, 'promotion_code_not_valid_for_plan'));
+    await vm.purchasePlan(daily, { immediateStart: true, promotionCode: ' union 10' });
+    expect(vm.state.discountCodeProblem).toBe('monthToMonthOnly');
+    expect(vm.state.discountCodeProblemParams).toEqual({ code: 'UNION10', packages: ['LifePass 6', 'Daily', 'Black'] });
+
+    answerCheckout(Reply.problem(400, 'promotion_code_not_available', { reason: 'not_this_plan' }));
+    await vm.purchasePlan(daily, { immediateStart: true, promotionCode: 'sample' });
+    expect(vm.state.discountCodeProblem).toBe('notThisPlan');
+    // Editing the code withdraws the refusal and what it named.
+    vm.setDiscountCode('SAMPL');
+    expect(vm.state.discountCodeProblem).toBeNull();
+    expect(vm.state.discountCodeProblemParams).toBeNull();
   });
 });

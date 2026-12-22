@@ -161,14 +161,8 @@ describe('the plan list', () => {
     expect(SUBSCRIPTION_PLANS.some(isDayPass)).toBe(false);
   });
 
-  it('knows the Pool Day Pass is off sale and leaves it out without a catalogue', () => {
-    expect([...OFF_SALE_SLUGS]).toEqual(['pass-day-pool']);
-    expect(fallbackVisitorPasses().map((p) => p.id)).toEqual([
-      'pass-explorer',
-      'pass-adventurer',
-      'pass-local',
-      'pass-day-gym',
-      'pass-day-studio',
-    ]);
+  it('knows the Pool and Studio Day Passes are off sale and leaves them out without a catalogue', () => {
+    expect([...OFF_SALE_SLUGS]).toEqual(['pass-day-pool', 'pass-day-studio']);
+    expect(fallbackVisitorPasses().map((p) => p.id)).toEqual(['pass-explorer', 'pass-adventurer', 'pass-local', 'pass-day-gym']);
   });
 });

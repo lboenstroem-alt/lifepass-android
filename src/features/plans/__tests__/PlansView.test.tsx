@@ -36,7 +36,7 @@ import { MEMBER_A, profileJSON } from '../../../stores/__tests__/storeHarness';
 import { openKenniSheet, type KenniSheetOptions } from '../../kenni';
 import { resetPlanCatalog } from '../catalogStore';
 import PlansView from '../PlansView';
-import { catalogue, CATALOGUE_WITHOUT_POOL, FULL_CATALOGUE, pass } from './fixtures';
+import { catalogue, CATALOGUE_WITHOUT_POOL, FULL_CATALOGUE, pass, PRODUCTION_CATALOGUE, STAGING_CATALOGUE } from './fixtures';
 
 jest.mock('@gorhom/bottom-sheet', () =>
   // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -138,28 +138,37 @@ const checkouts = () => api.sentAll('/payments/checkout-sessions', 'POST');
 const checkoutSlugs = () => checkouts().map((request) => (request.body as { productSlug: string }).productSlug);
 
 describe('the screen', () => {
-  it('opens on the memberships, Plus selected, with no price and the generic line before the catalogue', async () => {
+  it('opens on the memberships: loading, with no card and no Continue, until the catalogue answers', async () => {
     signIn({ verified: true });
     api.on('GET', '/catalog/plans', Reply.hang());
     await renderPlans();
     expect(screen.getByText(en('plans.title').toUpperCase())).toBeOnTheScreen();
     expect(screen.getByText(en('plans.heading.memberships'))).toBeOnTheScreen();
-    expect(screen.getByText(en('plans.intro.memberships'))).toBeOnTheScreen();
     expect(screen.getByRole('tab', { name: en('plans.segment.monthly') })).toBeSelected();
-    expect(cardIds()).toEqual(['plan-base', 'plan-plus', 'plan-max']);
-    expect(card('plan-plus')).toBeSelected();
-    expect(card('plan-base')).not.toBeSelected();
-    expect(within(card('plan-plus')).getByText(en('plans.most_popular').toUpperCase())).toBeOnTheScreen();
-    expect(screen.queryByText(/^ISK /)).toBeNull();
-    expect(within(card('plan-plus')).getByText(en('plans.fact.fallback'))).toBeOnTheScreen();
-    expect(within(card('plan-plus')).getByText(en('plans.eid.required'))).toBeOnTheScreen();
-    expect(screen.getByTestId('plans.terms')).toHaveTextContent(en('plans.fine.sub_terms'));
-    expect(continueText()).toBe('Continue with Plus');
+    expect(screen.getByTestId('plans.memberships.loading')).toBeOnTheScreen();
+    // Never the closed Base, Plus and Max, nor their intro.
+    expect(cardIds()).toEqual([]);
+    expect(screen.queryByText(en('plans.intro.memberships'))).toBeNull();
+    expect(screen.queryByTestId('plans.continue')).toBeNull();
+    expect(screen.queryByTestId('plans.terms')).toBeNull();
 
     // Leaving Plans abandons the read still out (iOS's `.task` is cancelled).
     await waitFor(() => expect(api.sentAll('/catalog/plans', 'GET')).toHaveLength(1));
     await act(async () => screen.unmount());
     expect(api.sent('/catalog/plans', 'GET').signal.aborted).toBe(true);
+  });
+
+  it('with only Base, Plus and Max on sale: today\'s cards, Plus selected, the generic line without a tier price', async () => {
+    signIn({ verified: true });
+    serveCatalogue(CATALOGUE_WITHOUT_POOL);
+    await renderPlans();
+    expect(screen.getByText(en('plans.intro.memberships'))).toBeOnTheScreen();
+    expect(cardIds()).toEqual(['plan-base', 'plan-plus', 'plan-max']);
+    expect(card('plan-plus')).toBeSelected();
+    expect(within(card('plan-plus')).getByText(en('plans.most_popular').toUpperCase())).toBeOnTheScreen();
+    expect(within(card('plan-base')).getByText(en('plans.fact.fallback'))).toBeOnTheScreen();
+    expect(within(card('plan-plus')).getByText(en('plans.eid.required'))).toBeOnTheScreen();
+    expect(continueText()).toBe('Continue with Plus');
   });
 
   it('shows the catalogue’s prices and the tier’s real visit numbers, and drops "Price shown at checkout"', async () => {
@@ -207,11 +216,11 @@ describe('the screen', () => {
     expect(card('plan-plus')).toBeSelected();
   });
 
-  it('without a catalogue the passes are the built-in list minus the pool pass, silently', async () => {
+  it('without a catalogue the passes are the built-in list minus the pool and studio passes, silently', async () => {
     signIn({ verified: true });
     serveCatalogue(null);
     await renderPlans({ segment: 'passes' });
-    expect(cardIds()).toEqual(['pass-explorer', 'pass-adventurer', 'pass-local', 'pass-day-gym', 'pass-day-studio']);
+    expect(cardIds()).toEqual(['pass-explorer', 'pass-adventurer', 'pass-local', 'pass-day-gym']);
     expect(screen.queryByText(en('plans.payment_issue'))).toBeNull();
     expect(screen.getByTestId('plans.terms')).toHaveTextContent(en('plans.fine.pass_terms'));
   });
@@ -235,12 +244,12 @@ describe('the screen', () => {
       return Reply.ok(catalogue({ packs: [pass('pass-local', 28_900, 12, 90)] }));
     });
     await renderPlans({ segment: 'passes' });
-    await fireEvent.press(card('pass-day-studio'));
-    expect(cardIds()[4]).toBe('pass-day-studio');
+    await fireEvent.press(card('pass-day-gym'));
+    expect(cardIds()[3]).toBe('pass-day-gym');
     await act(async () => answer());
     await waitFor(() => expect(cardIds()).toEqual(['pass-local', 'pass-day-gym', 'pass-day-studio']));
-    expect(card('pass-day-studio')).toBeSelected();
-    expect(continueText()).toBe('Continue with Studio Day Pass');
+    expect(card('pass-day-gym')).toBeSelected();
+    expect(continueText()).toBe('Continue with Gym Day Pass');
   });
 
   it('opens on the card it was asked to', async () => {
@@ -339,14 +348,39 @@ describe('How LifePass works', () => {
     await waitFor(() => expect(screen.queryByText(en('plans.info.title'))).toBeNull());
   });
 
-  it('never waits on a read: no tier rows without a catalogue, no prices without a usage block', async () => {
+  it('never waits on a read: without a catalogue only the answers that need none, and no prices without a usage block', async () => {
     signIn({ verified: true });
     serveCatalogue(null);
     await renderPlans();
     await fireEvent.press(screen.getByText(en('plans.info.link')));
-    expect(screen.getByText(en('plans.info.included.body'))).toBeOnTheScreen();
+    // No "The tiers differ ..." ending on a colon, and no promise that memberships are month to month.
+    expect(screen.queryByText(en('plans.info.included.title'))).toBeNull();
+    expect(screen.queryByText(en('plans.info.included.body'))).toBeNull();
+    expect(screen.getByText(en('plans.np.info.inbundle_body'))).toBeOnTheScreen();
+    expect(screen.getByTestId('plans.info.footer')).toHaveTextContent(en('plans.np.info.footer'));
     expect(screen.queryByText(/gym & studio visits ·/)).toBeNull();
     expect(screen.queryByTestId('plans.info.your_prices')).toBeNull();
+  });
+
+  it('while the new packages are on sale: a sentence per package and the FAQ\'s answers', async () => {
+    signIn({ verified: true });
+    serveCatalogue(PRODUCTION_CATALOGUE);
+    await renderPlans();
+    await fireEvent.press(screen.getByText(en('plans.info.link')));
+    expect(screen.getByText(en('plans.info.included.title'))).toBeOnTheScreen();
+    expect(screen.queryByText(en('plans.info.included.body'))).toBeNull();
+    expect(within(screen.getByTestId('plans.info.package.lifepass-6')).getByText(
+      'LifePass 6 gives you 6 visits a month at any gym, studio or pool, up to 1 a day; pools count in the 6.',
+    )).toBeOnTheScreen();
+    expect(within(screen.getByTestId('plans.info.package.daily')).getByText('Daily')).toBeOnTheScreen();
+    expect(within(screen.getByTestId('plans.info.package.all-access')).getByText('Black')).toBeOnTheScreen();
+    expect(screen.getByText(en('plans.np.info.inbundle_body'))).toBeOnTheScreen();
+    expect(
+      screen.getByText(/^Premium venues are higher-cost experiences.*LifePass 6 and Daily pay the venue's standard price; Black pays the member price\. /),
+    ).toBeOnTheScreen();
+    expect(screen.queryByText(en('plans.info.premium.body'))).toBeNull();
+    expect(screen.getByTestId('plans.info.footer')).toHaveTextContent(en('plans.np.info.footer'));
+    expect(screen.queryByText(en('plans.info.footer'))).toBeNull();
   });
 });
 
@@ -585,5 +619,132 @@ describe('the eID gate', () => {
     expect(await screen.findByText(en('plans.welcome_title'))).toBeOnTheScreen();
     await fireEvent.press(screen.getByRole('button', { name: en('plans.welcome_cta') }));
     expect(currentRoute()).toBe('Main');
+  });
+});
+
+describe('the new packages (LifePass 6, Daily, Black)', () => {
+  it('three cards from the catalogue, Daily selected; the price, "per month, cancel any month", the rows and the eID line', async () => {
+    signIn({ verified: true });
+    serveCatalogue(PRODUCTION_CATALOGUE);
+    await renderPlans();
+    expect(cardIds()).toEqual(['plan-lifepass-6', 'plan-daily', 'plan-all-access']);
+    expect(card('plan-daily')).toBeSelected();
+    expect(within(card('plan-daily')).getByText(en('plans.most_popular').toUpperCase())).toBeOnTheScreen();
+    expect(within(card('plan-lifepass-6')).queryByText(en('plans.most_popular').toUpperCase())).toBeNull();
+    // No intro: it described Base, Plus and Max.
+    expect(screen.queryByText(en('plans.intro.memberships'))).toBeNull();
+
+    const black = within(card('plan-all-access'));
+    expect(black.getByText('Black')).toBeOnTheScreen();
+    expect(black.getByText('ISK 49,900')).toBeOnTheScreen();
+    expect(black.getByText('per month, cancel any month')).toBeOnTheScreen();
+    expect(black.getByLabelText('Everything in Daily, Included')).toBeOnTheScreen();
+    expect(black.getByLabelText('Boutique classes, 4/mo')).toBeOnTheScreen();
+    expect(black.getByLabelText('Guest, 1 free a week')).toBeOnTheScreen();
+    expect(black.getByLabelText('Priority booking, 8 open bookings')).toBeOnTheScreen();
+    expect(black.getByLabelText('Commitment, None')).toBeOnTheScreen();
+    // What Black adds to Daily is bold.
+    expect(black.getAllByTestId('plans.np.row.strong')).toHaveLength(4);
+    expect(black.getByText(en('plans.eid.required'))).toBeOnTheScreen();
+
+    const six = within(card('plan-lifepass-6'));
+    expect(six.getByText('ISK 8,900')).toBeOnTheScreen();
+    expect(six.getByLabelText('Visits, 6/mo')).toBeOnTheScreen();
+    expect(six.getByLabelText('Per-day limit, 1/day')).toBeOnTheScreen();
+    expect(six.getByLabelText('Open bookings, 2')).toBeOnTheScreen();
+    expect(six.queryAllByTestId('plans.np.row.strong')).toHaveLength(0);
+
+    expect(screen.getByTestId('plans.terms')).toHaveTextContent(en('plans.fine.sub_terms_priced'));
+    expect(continueText()).toBe('Continue with Daily');
+    // Never a trial, a code, an offer or a longer term on the screen.
+    expect(screen.queryByText(/trial|12 months|2 years|January/i)).toBeNull();
+  });
+
+  it('reads Icelandic: the server\'s names, the website\'s rows, "Áfram með Daily"', async () => {
+    signIn({ verified: true });
+    setCurrentLanguage('is');
+    serveCatalogue(PRODUCTION_CATALOGUE);
+    await renderPlans();
+    const daily = within(card('plan-daily'));
+    expect(daily.getByText('á mánuði, uppsegjanlegt hvenær sem er')).toBeOnTheScreen();
+    expect(daily.getByLabelText('Rækt, sundlaug eða stúdíó, Alla daga')).toBeOnTheScreen();
+    expect(daily.getByLabelText('Binding, Engin')).toBeOnTheScreen();
+    expect(within(card('plan-all-access')).getByLabelText('Gestaheimsókn, 1 frí á viku')).toBeOnTheScreen();
+    expect(continueText()).toBe('Áfram með Daily');
+  });
+
+  it('staging lists Base, Plus and Max too: the new cards only, the third as the server names it, no Guest row', async () => {
+    signIn({ verified: true });
+    serveCatalogue(STAGING_CATALOGUE);
+    await renderPlans();
+    expect(cardIds()).toEqual(['plan-lifepass-6', 'plan-daily', 'plan-all-access']);
+    const third = within(card('plan-all-access'));
+    expect(third.getByText('All Access')).toBeOnTheScreen();
+    expect(third.queryByLabelText(/^Guest,/)).toBeNull();
+  });
+
+  it('a failed read says why with "Try again", which reads again and shows the cards', async () => {
+    signIn({ verified: true });
+    api.on('GET', '/catalog/plans', Reply.fail());
+    await renderPlans();
+    await waitFor(() => expect(screen.getByTestId('plans.memberships.failed')).toBeOnTheScreen());
+    expect(within(screen.getByTestId('plans.memberships.failed')).getByText(/network|internet/i)).toBeOnTheScreen();
+    expect(cardIds()).toEqual([]);
+    expect(screen.queryByTestId('plans.continue')).toBeNull();
+
+    serveCatalogue(PRODUCTION_CATALOGUE);
+    await fireEvent.press(screen.getByRole('button', { name: en('refusal.cta.try_again') }));
+    await waitFor(() => expect(cardIds()).toEqual(['plan-lifepass-6', 'plan-daily', 'plan-all-access']));
+    expect(screen.queryByTestId('plans.memberships.failed')).toBeNull();
+  });
+
+  it('our side failing (a 503 on the sale gate) reads as our side', async () => {
+    signIn({ verified: true });
+    api.on('GET', '/catalog/plans', Reply.problem(503, 'package_launch_unavailable'));
+    await renderPlans();
+    await waitFor(() => expect(screen.getByText(en('error.server'))).toBeOnTheScreen());
+  });
+
+  it('nothing on sale: one line, no card, no Continue; the passes are still there', async () => {
+    signIn({ verified: true });
+    serveCatalogue(catalogue({ tiers: [], membershipPlans: [] }));
+    await renderPlans();
+    expect(screen.getByText(en('plans.np.none_on_sale'))).toBeOnTheScreen();
+    expect(screen.queryByTestId('plans.continue')).toBeNull();
+    await fireEvent.press(screen.getByRole('tab', { name: en('plans.segment.passes') }));
+    expect(cardIds().length).toBeGreaterThan(0);
+  });
+
+  it('an unverified member goes through eID first, then the payment sheet of the package they chose', async () => {
+    signIn({ verified: false });
+    serveCatalogue(PRODUCTION_CATALOGUE);
+    await renderPlans();
+    await fireEvent.press(card('plan-all-access'));
+    await fireEvent.press(continueButton());
+    expect(openKenni).toHaveBeenCalledTimes(1);
+    expect(paymentSheetFor('plan-all-access')).toBeNull();
+    await act(async () => signIn({ verified: true }));
+    await act(async () => kenniOptions().onClose());
+    expect(paymentSheetFor('plan-all-access')).toBeOnTheScreen();
+    expect(screen.getByRole('checkbox', { name: en('plans.np.start_today') })).not.toBeChecked();
+    expect(checkouts()).toHaveLength(0);
+  });
+
+  it('a confirmed purchase of Daily is welcomed by its name', async () => {
+    signIn({ verified: true });
+    serveCatalogue(PRODUCTION_CATALOGUE);
+    api.on('GET', '/subscriptions', Reply.ok(null));
+    api.on('POST', '/payments/checkout-sessions', Reply.ok({ checkoutUrl: 'https://pay.kling.is/c/cs_1', externalSessionId: 'cs_1' }, 201));
+    api.on('POST', '/payments/checkout-sessions/confirm', Reply.ok({ status: 'fulfilled' }));
+    jest
+      .mocked(WebBrowser.openAuthSessionAsync)
+      .mockResolvedValue({ type: 'success', url: 'lifepass://payment-success' } as WebBrowser.WebBrowserAuthSessionResult);
+    await renderPlans();
+    await fireEvent.press(continueButton());
+    await fireEvent.press(screen.getByRole('checkbox', { name: en('plans.np.start_today') }));
+    await payInSheet();
+    expect(await screen.findByText(en('plans.success.subscription', { name: 'Daily' }))).toBeOnTheScreen();
+    expect(checkoutSlugs()).toEqual(['plan-daily']);
+    expect((checkouts()[0]!.body as Record<string, unknown>).immediateStart).toBe(true);
   });
 });

@@ -2,7 +2,7 @@
  * What a plan card says with the catalogue beside it: its price, the live
  * tier facts, and the terms line under the cards. The pure half of iOS
  * `PlansViewModel` (priceLabel, finePrintTermsKey, tierFacts) and
- * `PlansView.featureLines`.
+ * `PlansView.featureLines`. A new package's rows are ./newPackages.ts's.
  */
 import { iskPrefix, translate, translatePlural, type Lang } from '../../i18n';
 
@@ -16,6 +16,8 @@ import { featureLines, isDayPass, isSubscription, type Plan } from './plans';
  * were; a member shown "ISK 0" for a paid plan is actively misled.
  */
 export function priceLabel(plan: Plan, catalog: PlanCatalog | null): string | null {
+  // A new package's card is made from the catalogue: its price came with it.
+  if (plan.package) return iskPrefix(plan.package.monthlyPriceIsk);
   if (!catalog) return null;
   const isk = priceIskForSlug(catalog, plan.id);
   return isk === null ? null : iskPrefix(isk);
@@ -37,12 +39,13 @@ export function finePrintTermsKey(plan: Plan | null, catalog: PlanCatalog | null
 }
 
 /**
- * The live tier facts (visit caps) for a membership card, or null for a pass
- * or while the catalogue is absent: the card then falls back to a generic
- * "monthly visits" line rather than inventing numbers.
+ * The live tier facts (visit caps) for a legacy membership card, or null for
+ * a pass, a new package (its rows are its rules: ./newPackages.ts) or while
+ * the catalogue is absent: the card then falls back to a generic "monthly
+ * visits" line rather than inventing numbers.
  */
 export function tierFacts(plan: Plan, catalog: PlanCatalog | null): CatalogTier | null {
-  if (!isSubscription(plan) || !catalog) return null;
+  if (!isSubscription(plan) || plan.package || !catalog) return null;
   return tierForSlug(catalog, plan.id);
 }
 
@@ -57,7 +60,8 @@ export function tierFacts(plan: Plan, catalog: PlanCatalog | null): CatalogTier 
  */
 export function cardFeatureLines(plan: Plan, catalog: PlanCatalog | null, lang: Lang): string[] {
   const copy = featureLines(plan, lang);
-  if (!isSubscription(plan)) return copy;
+  // A new package says what it includes in rows (./newPackages.ts), never in lines.
+  if (!isSubscription(plan) || plan.package) return copy;
   const tier = tierFacts(plan, catalog);
   if (!tier) return [translate('plans.fact.fallback', lang), ...copy];
   return [

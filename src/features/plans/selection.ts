@@ -2,21 +2,29 @@
  * Which card is selected on the Plans screen (iOS `PlansView`'s
  * `selectedPlanIndex` and its two `onChange` handlers).
  *
- * - Switching segment selects that segment's popular card (Plus, Adventurer),
- *   found by the flag rather than an index so reordering can't drift it.
+ * - Switching segment selects that segment's popular card (Daily, or Plus on
+ *   the legacy cards; Adventurer), found by the flag rather than an index so
+ *   reordering can't drift it.
  * - When the list on screen changes (the catalogue arrived or was re-read
- *   and listed other passes), the card that was selected stays selected,
+ *   and listed other cards), the card that was selected stays selected,
  *   wherever it now sits; if it is gone, the popular card is selected.
+ * - While a segment has no card yet (the memberships before the catalogue
+ *   answers), the card asked for is kept, to be selected once it is listed.
  */
 import type { PlanCatalog } from './catalog';
-import { SUBSCRIPTION_PLANS, visitorPasses, type Plan } from './plans';
+import { membershipCards } from './newPackages';
+import { visitorPasses, type Plan } from './plans';
 
 /** The two halves of the screen (iOS `selectedPlanCategory` 0 and 1). */
 export type PlansSegmentValue = 'monthly' | 'passes';
 
-/** The cards a segment shows: the memberships, or the passes the catalogue sells. */
+/**
+ * The cards a segment shows: the memberships the catalogue sells
+ * (./newPackages.ts: none before it answers), or the passes it sells (the
+ * built-in list without those off sale before it answers).
+ */
 export function displayedPlans(segment: PlansSegmentValue, catalog: PlanCatalog | null): Plan[] {
-  return segment === 'monthly' ? [...SUBSCRIPTION_PLANS] : visitorPasses(catalog);
+  return segment === 'monthly' ? membershipCards(catalog) : visitorPasses(catalog);
 }
 
 /** The popular card's slug, else the first card's; null for an empty list. */
@@ -26,9 +34,11 @@ export function popularSlug(plans: readonly Plan[]): string | null {
 
 /**
  * The slug that is selected once `plans` is on screen: `selected` while it is
- * still listed, else the popular card.
+ * still listed, else the popular card. With no card at all, `selected` is
+ * kept for when the cards arrive.
  */
 export function keptSelection(plans: readonly Plan[], selected: string | null): string | null {
+  if (plans.length === 0) return selected;
   if (selected !== null && plans.some((plan) => plan.id === selected)) return selected;
   return popularSlug(plans);
 }

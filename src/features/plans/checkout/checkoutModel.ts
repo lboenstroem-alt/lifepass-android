@@ -36,6 +36,11 @@
  * (`earlierCheckoutOf`), and such a tap follows the earlier checkout
  * (`followEarlierCheckout`) instead of making a new one.
  *
+ * A NEW PACKAGE (LifePass 6, Daily, Black) is bought the same way, with
+ * `immediateStart: true` from the payment sheet's "start today" box, and its
+ * refusals in the website's words (./membershipRefusal.ts) ahead of the
+ * general table, which would call a membership off sale a pass.
+ *
  * Nothing here is stored: the attempt itself is saved by src/payments, which
  * wipes it on sign-out.
  */
@@ -70,14 +75,17 @@ import {
 } from '../../../payments';
 import { useAppStore } from '../../../stores/appStore';
 
-import { loadPlanCatalog } from '../catalogStore';
-import { displayName, type Plan } from '../plans';
+import { currentPlanCatalog, loadPlanCatalog } from '../catalogStore';
+import { packageNames } from '../newPackages';
+import { displayName, isNewPackage, isSubscription, type Plan } from '../plans';
 import {
   discountCodeProblemFrom,
   isWellFormedDiscountCode,
   normaliseDiscountCode,
   type DiscountCodeProblem,
+  type DiscountCodeProblemParams,
 } from './discountCode';
+import { membershipRefusal } from './membershipRefusal';
 
 /** iOS PlansView's "Payment issue" alert: the sentence, and the refusal's next step when it has one. */
 export interface CheckoutIssue {
@@ -98,6 +106,13 @@ export interface PlanCheckoutState {
   readonly discountCode: string;
   /** Why the typed code can't be used, shown under the box. Editing the code withdraws it. */
   readonly discountCodeProblem: DiscountCodeProblem | null;
+  /** What that line names (the code as sent, the packages a code is for); null with no problem. */
+  readonly discountCodeProblemParams: DiscountCodeProblemParams | null;
+  /**
+   * The server answered a new package `immediate_start_request_required`: the
+   * sheet stays open and says "Tick the box". Cleared by the next attempt.
+   */
+  readonly startTodayProblem: boolean;
   /** Bumped by Clear code: TalkBack's focus moves to the (now empty) box. */
   readonly codeFieldFocusRequest: number;
   /** A tap on Continue has claimed a checkout that hasn't finished (iOS `checkoutInFlight`). */
@@ -133,6 +148,8 @@ export interface PlanCheckoutState {
 const INITIAL: PlanCheckoutState = Object.freeze({
   discountCode: '',
   discountCodeProblem: null,
+  discountCodeProblemParams: null,
+  startTodayProblem: false,
   codeFieldFocusRequest: 0,
   checkoutInFlight: false,
   isLoading: false,
@@ -157,6 +174,11 @@ export interface PurchaseOptions {
   readonly saveCard?: boolean | null;
   /** The discount code as typed, for a membership or a pass alike. */
   readonly promotionCode?: string | null;
+  /**
+   * The member ticked "I ask for my membership to start today" (a new
+   * package only): the request carries `immediateStart: true`.
+   */
+  readonly immediateStart?: boolean;
 }
 
 export interface PlanCheckoutModelOptions {
@@ -287,12 +309,26 @@ export class PlanCheckoutModel {
   setDiscountCode(code: string): void {
     const { discountCode, discountCodeProblem } = this.state;
     if (code === discountCode) return;
-    this.set(discountCodeProblem !== null ? { discountCode: code, discountCodeProblem: null } : { discountCode: code });
+    this.set(
+      discountCodeProblem !== null
+        ? { discountCode: code, discountCodeProblem: null, discountCodeProblemParams: null }
+        : { discountCode: code },
+    );
   }
 
   /** No code, no refusal: the member then continues at the full price by their own choice. */
   clearDiscountCode(): void {
-    this.set({ discountCode: '', discountCodeProblem: null });
+    this.set({ discountCode: '', discountCodeProblem: null, discountCodeProblemParams: null });
+  }
+
+  /** A fresh payment sheet, or the box ticked: no "Tick the box" from before. */
+  clearStartTodayProblem(): void {
+    if (this.state.startTodayProblem) this.set({ startTodayProblem: false });
+  }
+
+  /** A new package's Continue tapped with the "start today" box unticked: nothing is sent, the sheet says why. */
+  refuseUntickedStart(): void {
+    this.set({ startTodayProblem: true });
   }
 
   /**
@@ -302,7 +338,12 @@ export class PlanCheckoutModel {
    * leaves the focus where it is.
    */
   clearCodeTapped(): void {
-    this.set({ discountCode: '', discountCodeProblem: null, codeFieldFocusRequest: this.state.codeFieldFocusRequest + 1 });
+    this.set({
+      discountCode: '',
+      discountCodeProblem: null,
+      discountCodeProblemParams: null,
+      codeFieldFocusRequest: this.state.codeFieldFocusRequest + 1,
+    });
   }
 
   // ---- Continue ------------------------------------------------------------
@@ -331,9 +372,9 @@ export class PlanCheckoutModel {
   async purchasePlan(plan: Plan, options: PurchaseOptions = {}): Promise<void> {
     try {
       const code = normaliseDiscountCode(options.promotionCode ?? '');
-      this.set({ discountCodeProblem: null });
+      this.set({ discountCodeProblem: null, discountCodeProblemParams: null, startTodayProblem: false });
       if (code !== '' && !isWellFormedDiscountCode(code)) {
-        this.set({ discountCodeProblem: 'format' });
+        this.set({ discountCodeProblem: 'format', discountCodeProblemParams: { code, packages: [] } });
         return;
       }
       const sentCode = code === '' ? null : code;
@@ -373,7 +414,11 @@ export class PlanCheckoutModel {
         this.set({ earlierPending: true });
       } else {
         try {
-          const session = await createCheckout(plan.id, { saveCard: options.saveCard ?? null, promotionCode: sentCode });
+          const session = await createCheckout(plan.id, {
+            saveCard: options.saveCard ?? null,
+            promotionCode: sentCode,
+            immediateStart: options.immediateStart === true,
+          });
           this.purchase = { ...this.purchase, url: session.url, externalSessionId: session.externalSessionId };
           this.set({ checkoutReady: true });
         } catch (error) {
@@ -489,6 +534,17 @@ export class PlanCheckoutModel {
       this.set({ kennitalaBlockedPlan: plan, needsKennitalaVerification: true });
       return;
     }
+    // A membership's own refusals, in the website's words (./membershipRefusal.ts).
+    const membership = isSubscription(plan) ? membershipRefusal(error, currentLanguage(), isNewPackage(plan)) : null;
+    if (membership?.kind === 'startToday') {
+      this.set({ startTodayProblem: true });
+      return;
+    }
+    if (membership?.kind === 'alert') {
+      this.set({ error: { message: membership.message, cta: membership.cta } });
+      if (membership.reloadCatalogue) this.catalogRefresh = loadPlanCatalog();
+      return;
+    }
     if (isProblem(error, 'product_not_on_sale')) {
       // The pass was taken off sale after the cards were drawn (the catalogue
       // caches for up to five minutes, or this screen was left open): say so
@@ -504,7 +560,10 @@ export class PlanCheckoutModel {
     // alert; a code refusal with no code sent is not pinned on an empty box.
     const problem = sentCode !== null ? discountCodeProblemFrom(error) : null;
     if (problem) {
-      this.set({ discountCodeProblem: problem });
+      this.set({
+        discountCodeProblem: problem,
+        discountCodeProblemParams: { code: sentCode ?? '', packages: packageNames(currentPlanCatalog()) },
+      });
       return;
     }
     // A purchase gate (a trial that is gone, a membership the profile already

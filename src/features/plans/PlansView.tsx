@@ -10,10 +10,14 @@
  * cards (./PlanCard.tsx), the fine print, and the floating Continue with the
  * "Step 1" chip above it.
  *
- * THE CATALOGUE (`GET /catalog/plans`) is read once per visit, best effort and
- * silently (./catalogStore.ts): prices, the live tier facts, and which passes
- * are on sale. Without it the cards still render, without prices, and the
- * passes are the built-in list minus those off sale.
+ * THE CATALOGUE (`GET /catalog/plans`) is read once per visit
+ * (./catalogStore.ts): prices, which passes are on sale, and the memberships.
+ * Without it the passes still render, as the built-in list minus those off
+ * sale and without prices. The memberships come from the catalogue alone
+ * (./newPackages.ts): the new packages' month-to-month cards, or today's
+ * Base, Plus and Max while only those are listed; a loading state until it
+ * answers, and if the read fails, why and "Try again", never a card whose
+ * Continue could only be refused.
  *
  * THE eID GATE. A membership needs a kennitala verified with Kenni; a pass
  * doesn't. Continue on a membership while unverified PARKS the plan (and any
@@ -35,7 +39,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Image, Pressable, ScrollView, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
+import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Kicker, LPText } from '../../components/ui';
@@ -48,8 +52,16 @@ import type { RootModalProps } from '../../navigation/types';
 import { selectIsKennitalaVerified, useAppStore } from '../../stores/appStore';
 import { colors } from '../../theme';
 
-import { currentPlanCatalog, loadPlanCatalog, resetPlanCatalog, usePlanCatalog } from './catalogStore';
+import {
+  currentPlanCatalog,
+  loadPlanCatalog,
+  resetPlanCatalog,
+  retryPlanCatalog,
+  usePlanCatalog,
+  usePlanCatalogFailure,
+} from './catalogStore';
 import EidHint from './EidHint';
+import { membershipsTab } from './newPackages';
 import PlanCard from './PlanCard';
 import PlanInfoSheet from './PlanInfoSheet';
 import { continueName, isSubscription, type Plan } from './plans';
@@ -107,6 +119,7 @@ export default function PlansView({ navigation, route }: RootModalProps<'Plans'>
   const { t, language } = useT();
   const insets = useSafeAreaInsets();
   const catalog = usePlanCatalog();
+  const catalogFailure = usePlanCatalogFailure();
   const profileLoaded = useAppStore((s) => s.profile !== null);
   const verified = useAppStore(selectIsKennitalaVerified);
 
@@ -125,6 +138,9 @@ export default function PlansView({ navigation, route }: RootModalProps<'Plans'>
   const [ctaHeight, setCtaHeight] = useState(0);
 
   const plans = useMemo(() => displayedPlans(selection.segment, catalog), [selection.segment, catalog]);
+  // What the memberships tab shows: the cards, or loading, the failure, or nothing on sale.
+  const tab = membershipsTab(catalog, catalogFailure);
+  const monthly = selection.segment === 'monthly';
   // The catalogue arrived (or was re-read) and the list changed: the card that
   // was selected stays selected wherever it now sits, else the popular one.
   const keptSlug = keptSelection(plans, selection.slug);
@@ -230,7 +246,7 @@ export default function PlansView({ navigation, route }: RootModalProps<'Plans'>
   // Gated on the profile having loaded, so a verified member never sees the
   // note or the chip flash in during the first read.
   const unverified = profileLoaded && !verified;
-  const showsEidHint = selection.segment === 'monthly' && unverified;
+  const showsEidHint = monthly && unverified;
   const showsKenniStep = selected !== null && isSubscription(selected) && unverified;
   const showsCta = selected !== null && !checkout.verifying;
   const bottomSpace = Math.max(MIN_BOTTOM_SPACE, ctaHeight + CTA_BOTTOM + 16) + insets.bottom;
@@ -270,11 +286,16 @@ export default function PlansView({ navigation, route }: RootModalProps<'Plans'>
         {/* The heading names the segment actually on screen. */}
         <View style={styles.titleBlock}>
           <LPText serif size={30} tracking={-1} accessibilityRole="header">
-            {t(selection.segment === 'monthly' ? 'plans.heading.memberships' : 'plans.heading.passes')}
+            {t(monthly ? 'plans.heading.memberships' : 'plans.heading.passes')}
           </LPText>
-          <LPText size={13} color={colors.paper2} style={styles.intro}>
-            {t(selection.segment === 'monthly' ? 'plans.intro.memberships' : 'plans.intro.passes')}
-          </LPText>
+          {/* The memberships' intro ("Three monthly tiers ... No commitment")
+              describes Base, Plus and Max only: the new packages have none,
+              as on the website since 14 Dec 2026. */}
+          {(!monthly || tab.kind === 'legacy') && (
+            <LPText size={13} color={colors.paper2} style={styles.intro}>
+              {t(monthly ? 'plans.intro.memberships' : 'plans.intro.passes')}
+            </LPText>
+          )}
           {/* Text, not a bare info glyph: the affordance says what it opens. */}
           <Pressable
             ref={infoLinkRef}
@@ -312,32 +333,62 @@ export default function PlansView({ navigation, route }: RootModalProps<'Plans'>
             />
           ))}
           {/* The catalogue lists no pass at all: say so, rather than an empty tab with no Continue. */}
-          {plans.length === 0 && (
+          {!monthly && plans.length === 0 && (
             <LPText size={13} color={colors.paper2} align="center" style={styles.none}>
               {t('plans.passes.none')}
             </LPText>
           )}
+          {monthly && tab.kind === 'loading' && (
+            <View style={styles.state} accessible accessibilityLabel={t('a11y.loading')} testID="plans.memberships.loading">
+              <ActivityIndicator color={colors.rust} />
+            </View>
+          )}
+          {monthly && tab.kind === 'failed' && (
+            <View style={styles.state} testID="plans.memberships.failed">
+              <LPText size={13} color={colors.paper2} align="center">
+                {t(tab.messageKey)}
+              </LPText>
+              <Pressable
+                onPress={() => void retryPlanCatalog()}
+                accessibilityRole="button"
+                testID="plans.memberships.retry"
+                style={({ pressed }) => [styles.retry, pressed && styles.pressed]}
+              >
+                <LPText size={13} weight="semibold" color={colors.paper}>
+                  {t('refusal.cta.try_again')}
+                </LPText>
+              </Pressable>
+            </View>
+          )}
+          {monthly && tab.kind === 'none' && (
+            <LPText size={13} color={colors.paper2} align="center" style={styles.none} testID="plans.memberships.none">
+              {t('plans.np.none_on_sale')}
+            </LPText>
+          )}
         </View>
 
-        <View style={styles.finePrint}>
-          <View style={styles.dots}>
-            <View style={styles.dotItem}>
-              <View style={[styles.dot, { backgroundColor: colors.moss }]} />
-              <LPText size={11} color={colors.mutedTextStrong}>
-                {t('plans.fine.inbundle')}
-              </LPText>
+        {/* The terms line is about a card: none on a memberships tab with no card. */}
+        {(!monthly || plans.length > 0) && (
+          <View style={styles.finePrint}>
+            <View style={styles.dots}>
+              <View style={styles.dotItem}>
+                <View style={[styles.dot, { backgroundColor: colors.moss }]} />
+                <LPText size={11} color={colors.mutedTextStrong}>
+                  {t('plans.fine.inbundle')}
+                </LPText>
+              </View>
+              <View style={styles.dotItem}>
+                <View style={[styles.dot, { backgroundColor: colors.signal }]} />
+                <LPText size={11} color={colors.mutedTextStrong}>
+                  {t('plans.fine.premium')}
+                </LPText>
+              </View>
             </View>
-            <View style={styles.dotItem}>
-              <View style={[styles.dot, { backgroundColor: colors.signal }]} />
-              <LPText size={11} color={colors.mutedTextStrong}>
-                {t('plans.fine.premium')}
-              </LPText>
-            </View>
+            <LPText size={11} color={colors.mutedTextStrong} align="center" testID="plans.terms">
+              {t(finePrintTermsKey(selected, catalog))}
+            </LPText>
           </View>
-          <LPText size={11} color={colors.mutedTextStrong} align="center" testID="plans.terms">
-            {t(finePrintTermsKey(selected, catalog))}
-          </LPText>
-        </View>
+        )}
       </ScrollView>
 
       {showsCta && selected && (
@@ -452,6 +503,17 @@ const styles = StyleSheet.create({
   eidHint: { paddingHorizontal: 20, paddingBottom: 14 },
   list: { paddingHorizontal: 20, paddingBottom: 18, gap: 10 },
   none: { paddingVertical: 24 },
+  state: { alignItems: 'center', justifyContent: 'center', gap: 14, paddingVertical: 32, minHeight: 120 },
+  retry: {
+    // Android's 48 dp target.
+    minHeight: 48,
+    paddingHorizontal: 20,
+    justifyContent: 'center',
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: colors.line2,
+  },
+  pressed: { opacity: 0.7 },
   finePrint: { paddingHorizontal: 20, paddingTop: 20, gap: 6 },
   dots: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', columnGap: 14, rowGap: 4 },
   dotItem: { flexDirection: 'row', alignItems: 'center', gap: 4 },

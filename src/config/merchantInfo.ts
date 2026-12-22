@@ -18,12 +18,13 @@
  * Android release check that lifepass.is/terms and lifepass.is/privacy show
  * these versions.
  *
- * - Terms 2026-09-v6: the Terms of the health release (the workout plan, the
- *   food log, wearable data, for active members only). Every version since
- *   2026-07-v1 keeps the card-on-file mandate.
- * - Privacy 2026-09-v12: adds the monthly feedback (the stored report and
- *   note, the safety switch, and that food and weight are in it only with a
- *   Coach plan or once the member switches them on).
+ * - Terms 2026-12-v15: the Terms of the new packages (LifePass 6, Daily and
+ *   Black, sold since 21 December 2026), served by lifepass.is since 21
+ *   December 2026 20:18 UTC. Every version since 2026-07-v1 keeps the
+ *   card-on-file mandate.
+ * - Privacy 2026-12-v27: served beside it since the same day.
+ * Checked on the live /terms and /privacy on 22 December 2026; check again
+ * on the day this build is submitted, and stamp what they serve then.
  */
 
 export const MerchantInfo = {
@@ -37,6 +38,16 @@ export const MerchantInfo = {
   fullAddress: 'Hverfisgata 88, 101 Reykjavík, Iceland',
   /** Customer support (used in the confirm-timeout copy and the receipts contact). */
   email: 'Contact@sport-a.com',
+  /**
+   * Where a member writes to change their membership, filled into the app's
+   * copy of the website's sentence (`plans.np.err.has_membership`, from
+   * `plansCopy.alreadySubscribedError`). The website prints a person's own
+   * address there; this repository is public and keeps no personal data, so
+   * the app names the support address every other refusal names
+   * (`REFUSAL_SUPPORT_URL`). The owner may choose another: it is this one
+   * value.
+   */
+  membershipChangesEmail: 'support@lifepass.is',
   /** Terms of sale and cancellation policy: one document covers both. */
   termsURL: 'https://lifepass.is/terms',
   privacyURL: 'https://lifepass.is/privacy',
@@ -52,10 +63,24 @@ export const MerchantInfo = {
    */
   inAppKlingCheckout: true,
   /** Terms version stamped with every checkout and co-pay activation. */
-  termsVersion: '2026-09-v6',
+  termsVersion: '2026-12-v15',
   /** Privacy policy version stamped beside it. */
-  privacyVersion: '2026-09-v12',
+  privacyVersion: '2026-12-v27',
 } as const;
+
+/**
+ * The Terms in the member's language: the Icelandic page for an Icelandic
+ * reader (iOS `MerchantInfo.termsURL(language:)`), linked beside the new
+ * packages' Continue to payment.
+ */
+export function termsUrlFor(lang: 'en' | 'is'): string {
+  return lang === 'is' ? 'https://www.lifepass.is/is/terms' : MerchantInfo.termsURL;
+}
+
+/** The Privacy Policy in the member's language (iOS `MerchantInfo.privacyURL(language:)`). */
+export function privacyUrlFor(lang: 'en' | 'is'): string {
+  return lang === 'is' ? 'https://www.lifepass.is/is/privacy' : MerchantInfo.privacyURL;
+}
 
 /**
  * The web plans page with the app's product preselected, for the web-first

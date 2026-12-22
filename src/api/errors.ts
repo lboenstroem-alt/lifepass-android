@@ -132,6 +132,13 @@ export interface ProblemDetails {
   readonly freeMessages?: CoachFreeMessages;
   /** On the same 429. Read fail-soft. */
   readonly upgrade?: CoachUpgrade;
+  /**
+   * On a checkout's `409 subscription_already_exists_for_profile` with
+   * `reason: company_free_month` (since API 0.64.0): when the free month
+   * ends, so the member can be told when to choose a package. Read
+   * fail-soft: absent or unreadable is absent.
+   */
+  readonly endsAt?: Date;
 }
 
 type Json = Record<string, unknown>;
@@ -252,6 +259,7 @@ export function decodeProblemDetails(body: unknown): ProblemDetails | null {
       memberPricing: optional(body, 'memberPricing', asString),
       freeMessages: decodeCoachFreeMessages(body.freeMessages),
       upgrade: decodeCoachUpgrade(body.upgrade),
+      endsAt: typeof body.endsAt === 'string' ? (parseIsoDate(body.endsAt) ?? undefined) : undefined,
     };
   } catch (error) {
     if (error instanceof Malformed) return null;

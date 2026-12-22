@@ -12,18 +12,50 @@
  * - The catalogue the screen is showing: ./catalogStore.ts. A checkout that
  *   is refused `product_not_on_sale` calls `loadPlanCatalog()` so the card
  *   goes (iOS `catalogRefresh`).
+ * - The new packages (LifePass 6, Daily, Black): their cards, and the
+ *   questions page's sentences the account screens reuse: ./newPackages.ts.
  */
 export {
   decodePlanCatalog,
   fetchPlanCatalog,
+  monthToMonthOption,
   passSlugs,
   priceIskForSlug,
   tierForSlug,
   type CatalogPassSku,
   type CatalogTier,
+  type MembershipOption,
+  type MembershipPlan,
+  type MembershipRules,
   type PlanCatalog,
 } from './catalog';
-export { currentPlanCatalog, loadPlanCatalog, resetPlanCatalog, usePlanCatalog } from './catalogStore';
+export {
+  currentPlanCatalog,
+  currentPlanCatalogFailure,
+  loadPlanCatalog,
+  resetPlanCatalog,
+  retryPlanCatalog,
+  usePlanCatalog,
+  usePlanCatalogFailure,
+  type CatalogFailureKey,
+} from './catalogStore';
+export {
+  catalogPlanForTier,
+  infoSheetMode,
+  joinNames,
+  lagoonRule,
+  membershipCards,
+  membershipsTab,
+  packageCardRows,
+  packageCards,
+  packageNames,
+  packageSentence,
+  premiumAnswer,
+  visitsADay,
+  type InfoSheetMode,
+  type MembershipsTab,
+  type PackageRow,
+} from './newPackages';
 export {
   ALL_PLANS,
   continueName,
@@ -33,6 +65,7 @@ export {
   featureLines,
   featureText,
   isDayPass,
+  isNewPackage,
   isSubscription,
   OFF_SALE_SLUGS,
   planForSlug,
@@ -40,6 +73,7 @@ export {
   subtitle,
   VISITOR_PACKAGES,
   visitorPasses,
+  type PackageFacts,
   type Plan,
   type PlanFeature,
   type PlanMode,

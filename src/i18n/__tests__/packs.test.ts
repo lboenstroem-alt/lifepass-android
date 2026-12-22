@@ -30,6 +30,8 @@ const PACKAGE_IDS = [
   'UPDATE-1',
   // "Report this reply" on the Coach's replies (src/features/coach/report), Android only.
   'COACH-7',
+  // The new packages (LifePass 6, Daily, Black) in the app, ahead of iOS (December 2026).
+  'NEWPKG-1',
 ];
 
 const PACK_DIR = path.join(__dirname, '..', 'android');

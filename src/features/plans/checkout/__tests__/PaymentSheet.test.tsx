@@ -30,7 +30,7 @@ import { openKenniSheet, type KenniSheetOptions } from '../../../kenni';
 import { resetPlanCatalog } from '../../catalogStore';
 import { resetPlanChecksForTests } from '../checkoutModel';
 import PlansView from '../../PlansView';
-import { CATALOGUE_WITHOUT_POOL } from '../../__tests__/fixtures';
+import { CATALOGUE_WITHOUT_POOL, PRODUCTION_CATALOGUE } from '../../__tests__/fixtures';
 
 jest.mock('@gorhom/bottom-sheet', () =>
   // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -567,3 +567,249 @@ function answerAndReturn(reply: ReturnType<typeof Reply.ok>): void {
   api.on('POST', '/payments/checkout-sessions', reply);
   openPage.mockResolvedValue({ type: 'dismiss' } as WebBrowser.WebBrowserAuthSessionResult);
 }
+
+// ---------------------------------------------------------------------------
+// A new package (LifePass 6, Daily, Black): the same sheet, plus the
+// withdrawal line and the "start today" box; month to month only.
+
+describe('a new package', () => {
+  const box = () => screen.getByRole('checkbox', { name: en('plans.np.start_today') });
+
+  beforeEach(() => {
+    api.on('GET', '/catalog/plans', Reply.ok(PRODUCTION_CATALOGUE));
+  });
+
+  /** Plans on the new cards, Daily selected, its sheet open. */
+  async function openDailySheet() {
+    await renderPlans();
+    await waitFor(() => expect(screen.getByTestId('plans.card.plan-daily')).toBeSelected());
+    await fireEvent.press(continueButton());
+    expect(sheetFor('plan-daily')).toBeOnTheScreen();
+  }
+
+  it('opens at full height with the mandate, the code box, the withdrawal line and the box unticked; Continue waits for it', async () => {
+    await openDailySheet();
+    expect(lastSheet()?.snapPoints).toEqual(['100%']);
+    expect(screen.getByText(en('plans.mandate.subscription'))).toBeOnTheScreen();
+    expect(screen.getByText(en('plans.promo.hint'))).toBeOnTheScreen();
+    expect(screen.queryByRole('switch')).toBeNull();
+    expect(screen.getByTestId('plans.mandate.legal')).toHaveTextContent(
+      'By clicking "Continue to payment" you accept the LifePass cancellation policy and terms and conditions, which then form part of your agreement with Sporta ehf.',
+    );
+    expect(screen.getByRole('link', { name: 'Terms' })).toBeOnTheScreen();
+    expect(screen.getByRole('link', { name: 'Privacy Policy' })).toBeOnTheScreen();
+    expect(screen.getByTestId('plans.mandate.withdrawal')).toHaveTextContent(en('plans.np.withdrawal'));
+    expect(box()).not.toBeChecked();
+    expect(payButton()).toBeDisabled();
+    // Nothing about a trial, an offer or a longer term.
+    expect(screen.queryByText(/trial|12 months|2 years|NYTTAR/i)).toBeNull();
+
+    await fireEvent.press(box());
+    expect(box()).toBeChecked();
+    expect(payButton()).toBeEnabled();
+    await fireEvent.press(box());
+    expect(payButton()).toBeDisabled();
+  });
+
+  it('ticked: the checkout buys the month-to-month product with immediateStart, the new legal stamps, and nothing web only', async () => {
+    api.on('POST', '/payments/checkout-sessions', Reply.problem(409, 'order_create_failed'));
+    await openDailySheet();
+    await fireEvent.changeText(codeBox(), ' union 10 ');
+    await fireEvent.press(box());
+    await fireEvent.press(payButton());
+    await waitFor(() => expect(checkouts()).toHaveLength(1));
+    const body = checkoutBody();
+    expect(body.productSlug).toBe('plan-daily');
+    expect(body.immediateStart).toBe(true);
+    expect(body.promotionCode).toBe('UNION10');
+    expect(body.terms).toEqual(expect.objectContaining({ termsVersion: '2026-12-v15', privacyVersion: '2026-12-v27' }));
+    for (const key of ['commitment', 'trial', 'trialDisclosureVersion', 'offerTermsVersion', 'offersNoThanksBox', 'saveCard', 'gift']) {
+      expect([key, key in body]).toEqual([key, false]);
+    }
+  });
+
+  it('the box is unticked again every time the sheet opens', async () => {
+    await openDailySheet();
+    await fireEvent.press(box());
+    expect(box()).toBeChecked();
+    await act(async () => lastSheet()?.onDismiss?.());
+    await waitFor(() => expect(sheetFor('plan-daily')).toBeNull());
+    await fireEvent.press(continueButton());
+    expect(box()).not.toBeChecked();
+    expect(payButton()).toBeDisabled();
+  });
+
+  it("the server's start-today refusal keeps the sheet open and says to tick the box", async () => {
+    api.on('POST', '/payments/checkout-sessions', Reply.problem(400, 'immediate_start_request_required'));
+    await openDailySheet();
+    await fireEvent.press(box());
+    await fireEvent.press(payButton());
+    await waitFor(() => expect(announce).toHaveBeenCalledWith(en('plans.np.err.start_today')));
+    expect(sheetFor('plan-daily')).toBeOnTheScreen();
+    expect(screen.queryByTestId('plans.payment_issue')).toBeNull();
+    expect(within(screen.getByTestId('plans.mandate.start_today.problem')).getByText(en('plans.np.err.start_today'))).toBeOnTheScreen();
+    // Ticking the box again clears it.
+    await fireEvent.press(box());
+    await fireEvent.press(box());
+    expect(screen.queryByTestId('plans.mandate.start_today.problem')).toBeNull();
+  });
+
+  it('under 18: the website sentence, never the eID sheet, nothing sent again', async () => {
+    api.on('POST', '/payments/checkout-sessions', Reply.problem(403, 'membership_requires_adult'));
+    await openDailySheet();
+    await fireEvent.press(box());
+    await fireEvent.press(payButton());
+    const alert = await screen.findByTestId('plans.payment_issue');
+    expect(within(alert).getByText(en('plans.np.err.adult'))).toBeOnTheScreen();
+    expect(within(alert).getAllByRole('button')).toHaveLength(1);
+    expect(openKenni).not.toHaveBeenCalled();
+    expect(checkouts()).toHaveLength(1);
+  });
+
+  it.each([
+    ['plan_closed', 'plans.np.err.plan_closed'],
+    ['paused', 'plans.np.err.paused'],
+    ['not_yet_on_sale', 'plans.np.err.not_yet_on_sale'],
+    [undefined, 'plans.np.err.not_yet_on_sale'],
+  ])('a package off sale (reason %s) is said as a package, never a pass, and the catalogue is read again', async (reason, key) => {
+    api.on(
+      'POST',
+      '/payments/checkout-sessions',
+      Reply.problem(404, 'product_not_on_sale', reason ? { reason } : {}),
+    );
+    await openDailySheet();
+    const reads = api.sentAll('/catalog/plans', 'GET').length;
+    await fireEvent.press(box());
+    await fireEvent.press(payButton());
+    const alert = await screen.findByTestId('plans.payment_issue');
+    expect(within(alert).getByText(en(key))).toBeOnTheScreen();
+    expect(within(alert).queryByText(en('plans.err.not_on_sale'))).toBeNull();
+    await waitFor(() => expect(api.sentAll('/catalog/plans', 'GET').length).toBe(reads + 1));
+  });
+
+  it.each([
+    [409, 'kling_price_mismatch', 'plans.np.err.kling_price'],
+    [503, 'package_launch_unavailable', 'plans.np.err.launch_unavailable'],
+  ])('%s %s: the website sentence, nothing charged', async (status, code, key) => {
+    api.on('POST', '/payments/checkout-sessions', Reply.problem(status, code));
+    await openDailySheet();
+    await fireEvent.press(box());
+    await fireEvent.press(payButton());
+    const alert = await screen.findByTestId('plans.payment_issue');
+    expect(within(alert).getByText(en(key))).toBeOnTheScreen();
+    // The member may tap Continue again.
+    await fireEvent.press(within(alert).getByRole('button', { name: en('common.ok') }));
+    expect(continueButton()).toBeEnabled();
+  });
+
+  it("a membership already held: the website's sentence, and Manage membership opens Account", async () => {
+    api.on('POST', '/payments/checkout-sessions', Reply.problem(409, 'subscription_already_exists_for_profile'));
+    await openDailySheet();
+    await fireEvent.press(box());
+    await fireEvent.press(payButton());
+    const alert = await screen.findByTestId('plans.payment_issue');
+    expect(
+      within(alert).getByText(
+        "You already have an active membership, so a second one can't be started. To change your membership, contact us at support@lifepass.is and we'll sort it for you.",
+      ),
+    ).toBeOnTheScreen();
+    await fireEvent.press(within(alert).getByRole('button', { name: en('refusal.cta.manage_membership') }));
+    expect(currentRoute()).toBe('Account');
+  });
+
+  it("a membership already held: the website's free-month and payment-check sentences, by reason", async () => {
+    api.on(
+      'POST',
+      '/payments/checkout-sessions',
+      Reply.problem(409, 'subscription_already_exists_for_profile', { reason: 'company_free_month', endsAt: '2027-01-15T12:00:00.000Z' }),
+    );
+    await openDailySheet();
+    await fireEvent.press(box());
+    await fireEvent.press(payButton());
+    let alert = await screen.findByTestId('plans.payment_issue');
+    expect(within(alert).getByText(en('plans.np.err.free_month', { date: '15 Jan 2027' }))).toBeOnTheScreen();
+    await fireEvent.press(within(alert).getByRole('button', { name: en('common.ok') }));
+
+    api.on(
+      'POST',
+      '/payments/checkout-sessions',
+      Reply.problem(409, 'subscription_already_exists_for_profile', { reason: 'payment_being_checked' }),
+    );
+    await fireEvent.press(continueButton());
+    await fireEvent.press(box());
+    await fireEvent.press(payButton());
+    alert = await screen.findByTestId('plans.payment_issue');
+    expect(within(alert).getByText(en('plans.np.err.payment_checked'))).toBeOnTheScreen();
+  });
+
+  it('a code for the month-to-month price only, or the January code out of its days, is answered under the box', async () => {
+    api.on('POST', '/payments/checkout-sessions', Reply.problem(400, 'promotion_code_not_valid_for_plan'));
+    await openDailySheet();
+    await fireEvent.changeText(codeBox(), 'union10');
+    await fireEvent.press(box());
+    await fireEvent.press(payButton());
+    await waitFor(() => expect(screen.getByTestId('plans.promo.problem')).toBeOnTheScreen());
+    const problem = () => within(screen.getByTestId('plans.promo.problem'));
+    expect(problem().getByText(en('plans.np.err.code_month_only'))).toBeOnTheScreen();
+    expect(sheetFor('plan-daily')).toBeOnTheScreen();
+
+    api.on('POST', '/payments/checkout-sessions', Reply.problem(400, 'promotion_code_not_available', { reason: 'not_running' }));
+    await fireEvent.changeText(codeBox(), 'sample1');
+    await fireEvent.press(payButton());
+    await waitFor(() => expect(problem().getByText("Code SAMPLE1 can't be used right now.")).toBeOnTheScreen());
+
+    api.on('POST', '/payments/checkout-sessions', Reply.problem(400, 'promotion_code_not_available', { reason: 'not_this_plan' }));
+    await fireEvent.changeText(codeBox(), 'sample2');
+    await fireEvent.press(payButton());
+    await waitFor(() => expect(problem().getByText('Code SAMPLE2 is for LifePass 6, Daily and Black only.')).toBeOnTheScreen());
+  });
+
+  it('a code refusal with any other reason is the payment alert, as before', async () => {
+    api.on('POST', '/payments/checkout-sessions', Reply.problem(400, 'promotion_code_not_available', { reason: 'not_with_trial' }));
+    await openDailySheet();
+    await fireEvent.changeText(codeBox(), 'sample3');
+    await fireEvent.press(box());
+    await fireEvent.press(payButton());
+    const alert = await screen.findByTestId('plans.payment_issue');
+    expect(within(alert).getByText(en('error.refusal_fallback'))).toBeOnTheScreen();
+  });
+
+  it('reads Icelandic: the line, the box and its refusal', async () => {
+    setCurrentLanguage('is');
+    api.on('POST', '/payments/checkout-sessions', Reply.problem(403, 'membership_requires_adult'));
+    await openDailySheet();
+    expect(screen.getByTestId('plans.mandate.withdrawal')).toHaveTextContent(
+      'Þú hefur 14 daga rétt til að falla frá samningi (sjá lið 6.4 í skilmálum).',
+    );
+    expect(screen.getByTestId('plans.mandate.legal')).toHaveTextContent(
+      'Með því að smella á "Áfram í greiðslu" samþykkir þú afpöntunarstefnu og söluskilmála LifePass, sem þar með verða hluti af samningi þínum við Sporta ehf.',
+    );
+    // The Icelandic Terms, in the member's language.
+    const openURL = jest.spyOn(ReactNative.Linking, 'openURL').mockResolvedValue(true);
+    await fireEvent.press(screen.getByRole('link', { name: 'skilmála' }));
+    expect(openURL).toHaveBeenCalledWith('https://www.lifepass.is/is/terms');
+    await fireEvent.press(screen.getByRole('link', { name: 'persónuverndarstefnu' }));
+    expect(openURL).toHaveBeenLastCalledWith('https://www.lifepass.is/is/privacy');
+    openURL.mockRestore();
+    const icelandicBox = screen.getByRole('checkbox', { name: is('plans.np.start_today') });
+    expect(icelandicBox).toHaveProp('accessibilityLabel', 'Ég óska eftir að áskriftin hefjist í dag (sjá lið 6.4 í skilmálum).');
+    await fireEvent.press(icelandicBox);
+    await fireEvent.press(payButton());
+    const alert = await screen.findByTestId('plans.payment_issue');
+    expect(within(alert).getByText('Aðeins þeir sem hafa náð 18 ára aldri geta keypt áskrift.')).toBeOnTheScreen();
+  });
+
+  it('a legacy card (Base, Plus, Max on sale again) has no box and sends no immediateStart', async () => {
+    api.on('GET', '/catalog/plans', Reply.ok(CATALOGUE_WITHOUT_POOL));
+    api.on('POST', '/payments/checkout-sessions', Reply.problem(409, 'order_create_failed'));
+    await renderPlans();
+    await fireEvent.press(continueButton());
+    expect(sheetFor('plan-plus')).toBeOnTheScreen();
+    expect(screen.queryByRole('checkbox')).toBeNull();
+    expect(screen.queryByTestId('plans.mandate.withdrawal')).toBeNull();
+    expect(screen.queryByTestId('plans.mandate.legal')).toBeNull();
+    await fireEvent.press(payButton());
+    await waitFor(() => expect(checkouts()).toHaveLength(1));
+    expect('immediateStart' in checkoutBody()).toBe(false);
+  });
+});
