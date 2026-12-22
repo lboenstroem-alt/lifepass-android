@@ -53,12 +53,37 @@ export interface ActivePass {
 }
 
 /**
+ * A new package in its own words (`usage.plan`, since API 0.64.0): present
+ * on LifePass 6, Daily and Black only, absent on every other profile. On
+ * Daily and Black `network.cap` is NOT a limit (a computed number that moves
+ * day by day, with no `resetsAt`): what is true is here.
+ */
+export interface UsagePlan {
+  /** LifePass 6's 6 a month; null on a plan with no monthly limit (Daily, Black). */
+  readonly monthlyVisits: { readonly limit: number; readonly used: number; readonly resetsAt: Date | null } | null;
+  /** The plan visits this billing period, swims included, limit or not. */
+  readonly visitsThisPeriod: { readonly used: number; readonly resetsAt: Date | null };
+  readonly visitsPerDay: number;
+  /** Today's visits held: made today, or a booking holding today's visit. */
+  readonly visitsToday: number;
+  readonly openBookings: { readonly open: number; readonly limit: number };
+  /** Black's free boutique classes this billing month; null on the other plans and in a trial. */
+  readonly freeBoutiqueClasses: { readonly limit: number; readonly used: number; readonly resetsAt: Date | null } | null;
+  /** `one_time_price` (LifePass 6, Daily) or `member_price` (Black); kept as a string. */
+  readonly lagoons: string;
+}
+
+/**
  * What the member can do right now: tier caps, usage, active passes, top-up
  * prices and the strike block. The lanes are null for a tier-less member (a
  * pass holder, no plan, or a membership in dunning).
  */
 export interface Usage {
-  /** `base` | `plus` | `max`, or null with no subscription. A string so a new tier never fails the read. */
+  /**
+   * `base` | `plus` | `max`, since API 0.64.0 also `lifepass-6` | `daily` |
+   * `all-access`, or null with no subscription. A string so a new tier never
+   * fails the read.
+   */
   readonly tier: string | null;
   /** Monthly gym and studio allowance. */
   readonly network: UsageLane | null;
@@ -77,6 +102,12 @@ export interface Usage {
   /** Set while the member is under a strike booking-block. */
   readonly block: { readonly until: Date | null };
   readonly strikes: { readonly active: number; readonly threshold: number };
+  /**
+   * A new package's own words (LifePass 6, Daily, Black); absent (undefined
+   * or null) on every other profile, and when the block does not read: it
+   * is the newest member of `usage`, so it never fails the profile.
+   */
+  readonly plan?: UsagePlan | null;
 }
 
 /** Who came along on a walk-in. Decoded, never shown (owner decision D6). */
@@ -388,9 +419,48 @@ function decodeActivePass(value: unknown, path: string): ActivePass {
   };
 }
 
+/** `usage.plan`, read strictly inside; the caller reads it fail-soft. */
+export function decodeUsagePlan(value: unknown, path = 'usage.plan'): UsagePlan {
+  const plan = object(value, path);
+  const period = object(plan.visitsThisPeriod, `${path}.visitsThisPeriod`);
+  const open = object(plan.openBookings, `${path}.openBookings`);
+  return {
+    monthlyVisits: optional(plan.monthlyVisits, `${path}.monthlyVisits`, (raw, at) => {
+      const monthly = object(raw, at);
+      return {
+        limit: integer(monthly.limit, `${at}.limit`),
+        used: integer(monthly.used, `${at}.used`),
+        resetsAt: optional(monthly.resetsAt, `${at}.resetsAt`, date),
+      };
+    }),
+    visitsThisPeriod: {
+      used: integer(period.used, `${path}.visitsThisPeriod.used`),
+      resetsAt: optional(period.resetsAt, `${path}.visitsThisPeriod.resetsAt`, date),
+    },
+    visitsPerDay: integer(plan.visitsPerDay, `${path}.visitsPerDay`),
+    visitsToday: integer(plan.visitsToday, `${path}.visitsToday`),
+    openBookings: {
+      open: integer(open.open, `${path}.openBookings.open`),
+      limit: integer(open.limit, `${path}.openBookings.limit`),
+    },
+    freeBoutiqueClasses: optional(plan.freeBoutiqueClasses, `${path}.freeBoutiqueClasses`, (raw, at) => {
+      const classes = object(raw, at);
+      return {
+        limit: integer(classes.limit, `${at}.limit`),
+        used: integer(classes.used, `${at}.used`),
+        resetsAt: optional(classes.resetsAt, `${at}.resetsAt`, date),
+      };
+    }),
+    lagoons: string(plan.lagoons, `${path}.lagoons`),
+  };
+}
+
 /** The `usage` block, read strictly (iOS `Usage`). */
 export function decodeUsage(value: unknown, path = 'usage'): Usage {
   const usage = object(value, path);
+  // Fail-soft: an unreadable block is no block, never a lost profile. Only
+  // present on the new packages, so every other usage reads as before.
+  const plan = failSoft(usage.plan, (raw) => decodeUsagePlan(raw, `${path}.plan`));
   const concurrent = object(usage.concurrent, `${path}.concurrent`);
   const topup = object(usage.topup, `${path}.topup`);
   const prices = object(topup.prices, `${path}.topup.prices`);
@@ -420,6 +490,7 @@ export function decodeUsage(value: unknown, path = 'usage'): Usage {
       active: integer(strikes.active, `${path}.strikes.active`),
       threshold: integer(strikes.threshold, `${path}.strikes.threshold`),
     },
+    ...(plan ? { plan } : {}),
   };
 }
 

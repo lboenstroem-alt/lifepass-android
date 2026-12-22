@@ -226,3 +226,59 @@ describe('the conversation', () => {
     expect(api.sentAll('/subscriptions', 'GET')).toHaveLength(0);
   });
 });
+
+describe('a new package with a 12-month or 2-year term (bought on the website)', () => {
+  const IN_TERM = {
+    ...PLUS_SUBSCRIPTION,
+    productSlug: 'plan-daily-24m',
+    productName: 'Daily (2 years)',
+    commitmentMonths: 24,
+    commitmentEndsAt: '2028-12-21T10:14:03.512Z',
+    scheduledCancelAt: null,
+  };
+
+  async function renderRow(): Promise<void> {
+    await render(
+      <>
+        <MembershipActions />
+        <DialogHost />
+      </>,
+    );
+  }
+
+  it('the row says when the commitment ends; the confirm says billed to its end, the release and section 6', async () => {
+    signInWith(IN_TERM);
+    await renderRow();
+    expect(screen.getByLabelText('Cancel subscription, Commitment ends 21 Dec 2028')).toBeTruthy();
+    expect(screen.queryByText(lookup('account.cancel_sub_keep', 'en'))).toBeNull();
+    await fireEvent.press(screen.getByTestId('account.row.cancelSubscription'));
+    await settle();
+    expect(screen.getByText(/^You're in your commitment period\. Your subscription stays active and is billed until 21 Dec 2028, then ends\./)).toBeTruthy();
+    expect(screen.getByText(/contact support@lifepass\.is before you cancel \(Terms 6\.6\)/)).toBeTruthy();
+    expect(screen.queryByText(lookup('account.cancel_sub_body', 'en'))).toBeNull();
+    expect(screen.getByText('Cancel at end of term')).toBeTruthy();
+    expect(screen.getByText('Keep subscription')).toBeTruthy();
+  });
+
+  it('a cancel already scheduled inside the term: no row', async () => {
+    signInWith({ ...IN_TERM, scheduledCancelAt: '2028-12-21T10:14:03.512Z' });
+    await renderRow();
+    expect(screen.queryByTestId('account.row.cancelSubscription')).toBeNull();
+  });
+
+  it('a free trial: it ends now, nothing charged; the answer says so', async () => {
+    signInWith({ ...IN_TERM, productSlug: 'plan-daily-24m-trial', productName: 'Daily (2 years) - 14-day trial' });
+    api.on('POST', '/subscriptions/cancel', Reply.ok({ status: 'trial_cancelled', subscriptionId: PLUS_SUBSCRIPTION.id, endedAt: '2027-01-02T00:00:00.000Z' }));
+    api.on('GET', '/subscriptions', Reply.ok(null));
+    await renderRow();
+    // Never the in-term words for a trial.
+    expect(screen.getByLabelText('Cancel subscription, Keep until end of period')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('account.row.cancelSubscription'));
+    await settle();
+    expect(screen.getByText('Cancel your free trial?')).toBeTruthy();
+    expect(screen.getByText("Your trial ends now and you won't be charged.")).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('cancelSub.confirm'));
+    await settle();
+    expect(screen.getByText('Trial cancelled. You were never charged.')).toBeTruthy();
+  });
+});

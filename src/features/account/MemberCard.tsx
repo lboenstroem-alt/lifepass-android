@@ -12,7 +12,9 @@
  *   the usage lanes read null, so the caps line would say "No active
  *   membership" about a plan that still exists; or
  * - the serif caps line (accountCopy `capsSummary`) and the renewal date or
- *   the pass's "Valid until".
+ *   the pass's "Valid until"; on a 12-month or 2-year package, when its
+ *   commitment ends under it, or that an in-term cancel is scheduled in its
+ *   place.
  *
  * The card is ink2 with a glacier-blue radial wash from its top right corner
  * (iOS `RadialGradient`, end radius 260), drawn with react-native-svg once
@@ -30,6 +32,7 @@ import { colors } from '../../theme';
 import {
   avatarInitial,
   capsSummary,
+  commitmentLine,
   isPastDue,
   memberCardFootnote,
   memberCardKicker,
@@ -54,6 +57,7 @@ export default function MemberCard({ fullName, email, facts, onOpenPlans }: Memb
   const [size, setSize] = useState<{ width: number; height: number } | null>(null);
   const pastDue = isPastDue(facts);
   const footnote = pastDue ? null : memberCardFootnote(facts, language);
+  const term = pastDue ? null : commitmentLine(facts.subscription, language);
   const plansTitle = plansButtonTitle(facts, language);
 
   const onLayout = (event: LayoutChangeEvent) => {
@@ -117,6 +121,11 @@ export default function MemberCard({ fullName, email, facts, onOpenPlans }: Memb
             {footnote ? (
               <LPText size={11} color={colors.paper3} testID="account.memberCard.footnote">
                 {footnote}
+              </LPText>
+            ) : null}
+            {term ? (
+              <LPText size={11} color={colors.paper3} testID="account.memberCard.term">
+                {term}
               </LPText>
             ) : null}
           </>

@@ -16,24 +16,34 @@
  *
  * Read from the app store only, as iOS reads AppState; a profile without a
  * usage block degrades this page, never the account.
+ *
+ * A member on a new package (LifePass 6, Daily, Black; ./usageModel.ts):
+ * LifePass 6's lane reads "Visits"; Daily and Black show today's visit and
+ * this period's visits instead of a monthly number that is not a limit;
+ * Black's free boutique classes are a lane of their own; and "How visits
+ * work" says what is true of their package (the catalogue, read best effort
+ * for its name and rules, gives the website's sentences).
  */
 import { Ionicons } from '@expo/vector-icons';
 import { BottomTabBarHeightContext } from '@react-navigation/bottom-tabs';
-import { useContext, type ComponentProps, type ReactNode } from 'react';
+import { useContext, useEffect, useState, type ComponentProps, type ReactNode } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import type { ActivePass, Usage, UsageLane } from '../../../api/profile';
+import type { ActivePass, Usage, UsageLane, UsagePlan } from '../../../api/profile';
 import { LPText, PrimaryButton } from '../../../components/ui';
 import { passName, visitsLeft } from '../../../copy/passCopy';
 import { useT } from '../../../i18n';
 import type { SharedRouteProps } from '../../../navigation/types';
 import { selectActivePasses, selectUsage, useAppStore } from '../../../stores/appStore';
 import { colors, hairline, radius } from '../../../theme';
+import { catalogPlanForTier, fetchPlanCatalog, visitsADay, type PlanCatalog } from '../../plans';
 import InlineTitleBar from '../billing/InlineTitleBar';
 import {
   laneMeter,
   meterOf,
+  packageExplainer,
+  packagePeriod,
   topUpPrompt,
   usageBanner,
   usageDate,
@@ -64,6 +74,7 @@ export default function PlanUsageScreen({ navigation }: SharedRouteProps<'PlanUs
   const banner = usageBanner(usage);
   const empty = usageEmptyState(usage, passes.length, subscription);
   const fmt = (date: Date) => usageDate(date, language);
+  const catalog = usePackageCatalog(usage?.plan != null);
 
   return (
     <View style={styles.page} testID="usage-screen">
@@ -131,10 +142,33 @@ export default function PlanUsageScreen({ navigation }: SharedRouteProps<'PlanUs
           </StateCard>
         ) : null}
 
-        <Explainer />
+        <Explainer usage={usage} catalog={catalog} />
       </ScrollView>
     </View>
   );
+}
+
+/**
+ * The public catalogue, for a member on a new package only (its sentences
+ * name the package): best effort and silent, read once while the page is
+ * open; without it those two explainer lines are left out.
+ */
+function usePackageCatalog(onPackage: boolean): PlanCatalog | null {
+  const [catalog, setCatalog] = useState<PlanCatalog | null>(null);
+  useEffect(() => {
+    if (!onPackage) return;
+    const reads = new AbortController();
+    fetchPlanCatalog({ signal: reads.signal }).then(
+      (fresh) => {
+        if (!reads.signal.aborted) setCatalog(fresh);
+      },
+      () => {
+        // No catalogue: the explainer leaves its package lines out.
+      },
+    );
+    return () => reads.abort();
+  }, [onPackage]);
+  return catalog;
 }
 
 // MARK: - Panels
@@ -189,14 +223,103 @@ function UsagePanel({ usage, fmt }: { usage: Usage; fmt: (date: Date) => string 
       ) : null}
 
       <View style={styles.lanes}>
-        {usage.network ? <LaneRow label={t('usage.lane.gym')} lane={usage.network} fmt={fmt} testID="usage.lane.gym" /> : null}
-        {usage.pools ? <LaneRow label={t('usage.lane.pool')} lane={usage.pools} fmt={fmt} testID="usage.lane.pool" /> : null}
-        {usage.daily ? (
-          <LaneRow label={t('usage.lane.daily')} lane={usage.daily} fmt={fmt} resetsDaily testID="usage.lane.daily" />
-        ) : null}
+        {usage.plan ? (
+          <PackageLanes usage={usage} plan={usage.plan} fmt={fmt} />
+        ) : (
+          <>
+            {usage.network ? (
+              <LaneRow label={t('usage.lane.gym')} lane={usage.network} fmt={fmt} testID="usage.lane.gym" />
+            ) : null}
+            {usage.pools ? <LaneRow label={t('usage.lane.pool')} lane={usage.pools} fmt={fmt} testID="usage.lane.pool" /> : null}
+            {usage.daily ? (
+              <LaneRow label={t('usage.lane.daily')} lane={usage.daily} fmt={fmt} resetsDaily testID="usage.lane.daily" />
+            ) : null}
+          </>
+        )}
         <ConcurrentRow open={usage.concurrent.open} cap={usage.concurrent.cap} />
       </View>
     </View>
+  );
+}
+
+/**
+ * A new package's lanes: LifePass 6's six as "Visits" (swims count in the 6)
+ * and the per-day lane; Daily and Black's two plain facts instead
+ * (`DailyPlanFacts`); then Black's free boutique classes, a real limit.
+ */
+function PackageLanes({ usage, plan, fmt }: { usage: Usage; plan: UsagePlan; fmt: (date: Date) => string }) {
+  const { t } = useT();
+  const monthly = plan.monthlyVisits;
+  const boutique = plan.freeBoutiqueClasses;
+  return (
+    <>
+      {monthly ? (
+        <>
+          <LaneRow
+            label={t('usage.np.visits')}
+            lane={{ used: monthly.used, cap: monthly.limit, resetsAt: monthly.resetsAt }}
+            fmt={fmt}
+            testID="usage.lane.gym"
+          />
+          {usage.daily ? (
+            <LaneRow label={t('usage.lane.daily')} lane={usage.daily} fmt={fmt} resetsDaily testID="usage.lane.daily" />
+          ) : null}
+        </>
+      ) : (
+        // Daily, Black: no monthly number (it is not a limit), and today's
+        // visit says what the per-day lane would.
+        <DailyPlanFacts plan={plan} />
+      )}
+      {boutique ? (
+        <LaneRow
+          label={t('usage.np.boutique')}
+          lane={{ used: boutique.used, cap: boutique.limit, resetsAt: boutique.resetsAt }}
+          fmt={fmt}
+          testID="usage.lane.boutique"
+        />
+      ) : null}
+    </>
+  );
+}
+
+/**
+ * Daily and Black: today's visit ("Available" or "Used", resets at midnight)
+ * and this period's visits ("12", one visit a day), as the website's
+ * dashboard says them. Never a monthly number: theirs is not a limit.
+ */
+function DailyPlanFacts({ plan }: { plan: UsagePlan }) {
+  const { t, language } = useT();
+  const period = packagePeriod(plan);
+  if (period.kind !== 'daily') return null;
+  return (
+    <>
+      <View accessible style={styles.lane} testID="usage.lane.today">
+        <View style={styles.laneTop}>
+          <LPText size={13} weight="medium" style={styles.shrink}>
+            {t('usage.np.todays_visit')}
+          </LPText>
+          <LPText size={13} weight="semibold">
+            {t(period.todayUsed ? 'usage.np.used' : 'usage.np.available')}
+          </LPText>
+        </View>
+        <LPText size={11} color={colors.paper3}>
+          {t('usage.np.resets_midnight')}
+        </LPText>
+      </View>
+      <View accessible style={styles.lane} testID="usage.lane.period">
+        <View style={styles.laneTop}>
+          <LPText size={13} weight="medium" style={styles.shrink}>
+            {t('usage.np.visits_this_period')}
+          </LPText>
+          <LPText size={13} weight="semibold" style={MONO}>
+            {String(period.visitsThisPeriod)}
+          </LPText>
+        </View>
+        <LPText size={11} color={colors.paper3}>
+          {visitsADay(period.visitsPerDay, language)}
+        </LPText>
+      </View>
+    </>
   );
 }
 
@@ -376,15 +499,30 @@ function StateCard({
   );
 }
 
-/** "How visits work": allowance, top-up, the premium surcharge rule, reset. */
-function Explainer() {
-  const { t } = useT();
-  const rows: { icon: IconName; color: string; key: string }[] = [
-    { icon: 'ribbon', color: colors.moss, key: 'usage.explainer.allowance' },
-    { icon: 'add-circle', color: colors.signal, key: 'usage.explainer.topup' },
-    { icon: 'star', color: colors.aurora, key: 'usage.explainer.premium' },
-    { icon: 'hourglass-outline', color: colors.paper3, key: 'usage.explainer.reset' },
-  ];
+/**
+ * "How visits work": allowance, top-up, the premium surcharge rule, reset.
+ * For a member on a new package: their package's sentence and lagoon rule
+ * (left out without the catalogue), and the top-up line only on LifePass 6.
+ */
+function Explainer({ usage, catalog }: { usage: Usage | null; catalog: PlanCatalog | null }) {
+  const { t, language } = useT();
+  const plan = usage?.plan ?? null;
+  const own = plan ? packageExplainer(plan, catalogPlanForTier(catalog, usage?.tier), language) : null;
+  const rows: { icon: IconName; color: string; key: string; text: string }[] = [];
+  if (!own) {
+    rows.push({ icon: 'ribbon', color: colors.moss, key: 'usage.explainer.allowance', text: t('usage.explainer.allowance') });
+  } else if (own.allowance) {
+    rows.push({ icon: 'ribbon', color: colors.moss, key: 'usage.explainer.package', text: own.allowance });
+  }
+  if (!own || own.topup) {
+    rows.push({ icon: 'add-circle', color: colors.signal, key: 'usage.explainer.topup', text: t('usage.explainer.topup') });
+  }
+  if (!own) {
+    rows.push({ icon: 'star', color: colors.aurora, key: 'usage.explainer.premium', text: t('usage.explainer.premium') });
+  } else if (own.premium) {
+    rows.push({ icon: 'star', color: colors.aurora, key: 'usage.explainer.lagoons', text: own.premium });
+  }
+  rows.push({ icon: 'hourglass-outline', color: colors.paper3, key: 'usage.explainer.reset', text: t('usage.explainer.reset') });
   return (
     <View style={[styles.card, styles.explainer]} testID="usage.explainer">
       <LPText size={14} weight="semibold" accessibilityRole="header">
@@ -392,12 +530,12 @@ function Explainer() {
       </LPText>
       <View style={styles.explainerRows}>
         {rows.map((row) => (
-          <View key={row.key} style={styles.explainerRow}>
+          <View key={row.key} style={styles.explainerRow} testID={row.key}>
             <View style={styles.explainerIcon}>
               <Ionicons name={row.icon} size={10} color={row.color} accessibilityElementsHidden importantForAccessibility="no" />
             </View>
             <LPText size={13} color={colors.paper3} style={[styles.shrink, styles.explainerText]}>
-              {t(row.key)}
+              {row.text}
             </LPText>
           </View>
         ))}

@@ -10,8 +10,9 @@
  * - `cancellation_scheduled`: a rolling monthly plan past its term, or an
  *   annual one. It does not renew; access continues until
  *   `currentPeriodEndsAt`.
- * The member is told which of the two it was, because "you keep access" and
- * "you keep paying" are different promises. There is no un-cancel.
+ * - `trial_cancelled` (a free trial): it ended now and was never charged.
+ * The member is told which it was, because "you keep access" and "you keep
+ * paying" are different promises. There is no un-cancel.
  */
 import { apiPost } from '../../../api/client';
 import { parseIsoDate, wireId } from '../../../api/wire';
@@ -20,6 +21,9 @@ import { translate, type Lang } from '../../../i18n';
 
 /** The committed-term branch: billed until `endsAt`. */
 export const CANCELLATION_REQUEST_RECEIVED = 'cancellation_request_received';
+
+/** A free trial cancelled: over now, never charged. */
+export const TRIAL_CANCELLED = 'trial_cancelled';
 
 /** iOS `SubscriptionCancelResult`. */
 export interface SubscriptionCancelResult {
@@ -90,6 +94,8 @@ export function cancellationEndDate(result: SubscriptionCancelResult, knownPerio
  * member card's renewal line is written, so the two never disagree.
  */
 export function cancelConfirmationBody(result: SubscriptionCancelResult, knownPeriodEnd: Date, lang: Lang): string {
+  // The website's own words after a trial is cancelled.
+  if (result.status === TRIAL_CANCELLED) return translate('account.np.trial_cancelled', lang);
   const date = formatDateTemplate(cancellationEndDate(result, knownPeriodEnd), 'dMMMy', lang);
   return result.status === CANCELLATION_REQUEST_RECEIVED
     ? translate('account.cancel_committed_body', lang, { date })

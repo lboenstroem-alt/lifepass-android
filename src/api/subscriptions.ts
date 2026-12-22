@@ -24,6 +24,15 @@ export interface Subscription {
   readonly currentPeriodEndsAt: Date;
   readonly cancelAtPeriodEnd: boolean;
   readonly cancelledAt: Date | null;
+  /**
+   * Since API 0.64.0, all three absent from an older server: the term in
+   * months (0: none), its end while the member is inside it (a 12-month or
+   * 2-year package; else null), and the end of an accepted in-term cancel
+   * (the membership stays active AND billed until then; else null).
+   */
+  readonly commitmentMonths?: number;
+  readonly commitmentEndsAt?: Date | null;
+  readonly scheduledCancelAt?: Date | null;
 }
 
 /** A shape the decoder refuses; the API client turns it into `DecodingError`. */
@@ -47,6 +56,29 @@ function date(value: unknown, path: string): Date {
   return parsed;
 }
 
+/** An optional instant: absent or null is null, anything else must read. */
+function optionalDate(value: unknown, path: string): Date | null {
+  return value === null || value === undefined ? null : date(value, path);
+}
+
+/**
+ * The 0.64.0 term fields, only those the server sent (so an older server's
+ * answer reads exactly as before). A value of the wrong type fails the read,
+ * as every other member does.
+ */
+function termFields(raw: Record<string, unknown>): Pick<Subscription, 'commitmentMonths' | 'commitmentEndsAt' | 'scheduledCancelAt'> {
+  const fields: { commitmentMonths?: number; commitmentEndsAt?: Date | null; scheduledCancelAt?: Date | null } = {};
+  if (raw.commitmentMonths !== undefined) {
+    if (typeof raw.commitmentMonths !== 'number' || !Number.isInteger(raw.commitmentMonths)) {
+      throw new SubscriptionShapeError('commitmentMonths');
+    }
+    fields.commitmentMonths = raw.commitmentMonths;
+  }
+  if (raw.commitmentEndsAt !== undefined) fields.commitmentEndsAt = optionalDate(raw.commitmentEndsAt, 'commitmentEndsAt');
+  if (raw.scheduledCancelAt !== undefined) fields.scheduledCancelAt = optionalDate(raw.scheduledCancelAt, 'scheduledCancelAt');
+  return fields;
+}
+
 /** `GET /subscriptions`' `data`: null for no plan, else the plan read strictly. */
 export function decodeSubscription(data: unknown): Subscription | null {
   if (data === null || data === undefined) return null;
@@ -64,6 +96,7 @@ export function decodeSubscription(data: unknown): Subscription | null {
     currentPeriodEndsAt: date(raw.currentPeriodEndsAt, 'currentPeriodEndsAt'),
     cancelAtPeriodEnd: raw.cancelAtPeriodEnd,
     cancelledAt: raw.cancelledAt === null || raw.cancelledAt === undefined ? null : date(raw.cancelledAt, 'cancelledAt'),
+    ...termFields(raw),
   };
 }
 
@@ -87,6 +120,22 @@ export function isSubscriptionActive(subscription: Subscription | null | undefin
 /** Dunning: the monthly charge failed and access is suspended until it is cured (`usage.tier` is null meanwhile). */
 export function isSubscriptionPastDue(subscription: Subscription | null | undefined): boolean {
   return subscription?.status === 'past_due';
+}
+
+/** A free trial of a new package (its product is the trial twin, `plan-daily-trial`). */
+export function isTrialSubscription(subscription: Pick<Subscription, 'productSlug'>): boolean {
+  return subscription.productSlug.endsWith('-trial');
+}
+
+/**
+ * The end of the member's commitment term while they are inside it (a
+ * 12-month or 2-year package), else null. Never for a free trial: its term
+ * only starts with the first payment, and a trial cancelled now is never
+ * charged.
+ */
+export function inTermUntil(subscription: Subscription | null | undefined): Date | null {
+  if (!subscription || isTrialSubscription(subscription)) return null;
+  return subscription.commitmentEndsAt ?? null;
 }
 
 /**

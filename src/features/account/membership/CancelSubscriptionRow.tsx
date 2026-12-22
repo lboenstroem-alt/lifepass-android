@@ -1,6 +1,9 @@
 /**
  * The "Cancel subscription" row of Account's Membership card (iOS
- * `rowLink(account.cancel_sub, subtitle: account.cancel_sub_keep)`).
+ * `rowLink(account.cancel_sub, subtitle: account.cancel_sub_keep)`). Inside a
+ * 12-month or 2-year term its subtitle is when the commitment ends: "Keep
+ * until end of period" would promise the membership ends at the period end,
+ * when it stays active and billed to the term's end.
  *
  * Drawn the way the Account rows are (iOS `AccountRowButton`): a hairline
  * above the row (rows draw their own, so a slot that renders nothing leaves
@@ -15,16 +18,21 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import { LPText } from '../../../components/ui';
 import { useT } from '../../../i18n';
+import { formatDateTemplate } from '../../../i18n/format';
 import { colors, hairline } from '../../../theme';
 
 export interface CancelSubscriptionRowProps {
   readonly onPress: () => void;
+  /** The commitment term's end while the member is inside it, else null (or absent). */
+  readonly termEnd?: Date | null;
 }
 
-export default function CancelSubscriptionRow({ onPress }: CancelSubscriptionRowProps) {
-  const { t } = useT();
+export default function CancelSubscriptionRow({ onPress, termEnd = null }: CancelSubscriptionRowProps) {
+  const { t, language } = useT();
   const title = t('account.cancel_sub');
-  const subtitle = t('account.cancel_sub_keep');
+  const subtitle = termEnd
+    ? t('account.np.commitment_ends', { date: formatDateTemplate(termEnd, 'dMMMy', language) })
+    : t('account.cancel_sub_keep');
   return (
     <View>
       <View style={styles.divider} importantForAccessibility="no" accessibilityElementsHidden />

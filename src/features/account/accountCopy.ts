@@ -7,9 +7,23 @@
  * src/copy/passCopy (iOS `PassCopy`).
  *
  * The ` · ` separator is the Swift code's own, not copy.
+ *
+ * A MEMBER ON A NEW PACKAGE (LifePass 6, Daily, Black; `usage.plan`
+ * present) is told what is true of it, in the website dashboard's words: on
+ * Daily and Black `usage.network.cap` is not a limit (a computed number that
+ * moves day by day), so it is never printed, never "N left", never a
+ * monthly allowance. Their term (a 12-month or 2-year package bought on the
+ * website) is said too: when it ends, or that a cancel inside it is
+ * scheduled.
  */
-import type { ActivePass, Usage } from '../../api/profile';
-import { isSubscriptionActive, isSubscriptionPastDue, planDisplayName, type Subscription } from '../../api/subscriptions';
+import type { ActivePass, Usage, UsagePlan } from '../../api/profile';
+import {
+  inTermUntil,
+  isSubscriptionActive,
+  isSubscriptionPastDue,
+  planDisplayName,
+  type Subscription,
+} from '../../api/subscriptions';
 import { PassCopy } from '../../copy/passCopy';
 import { translate, type Lang } from '../../i18n';
 import { formatDateTemplate } from '../../i18n/format';
@@ -57,6 +71,7 @@ export function capsSummary(facts: MembershipFacts, lang: Lang): string {
   const passLine = PassCopy.accountCardLine(hasActiveSubscription(facts), facts.passes, lang);
   if (passLine !== null) return passLine;
   const usage = facts.usage;
+  if (usage && usage.tier !== null && usage.plan) return packageVisitsLine(usage.plan, lang);
   if (usage && usage.tier !== null) {
     const parts: string[] = [];
     if (usage.network) {
@@ -74,6 +89,19 @@ export function capsSummary(facts: MembershipFacts, lang: Lang): string {
       : translate('home.pass_visits.many', lang, { count: passVisits });
   }
   return translate('account.no_membership', lang);
+}
+
+/**
+ * A new package's visits on the member card: LifePass 6 "Visits 3 of 6";
+ * Daily and Black "Visits this period 12" (their monthly number is not a
+ * limit, so none is shown).
+ */
+export function packageVisitsLine(plan: UsagePlan, lang: Lang): string {
+  if (plan.monthlyVisits) {
+    const { used, limit } = plan.monthlyVisits;
+    return `${translate('usage.np.visits', lang)} ${translate('usage.x_of_y', lang, { used, cap: limit })}`;
+  }
+  return `${translate('usage.np.visits_this_period', lang)} ${plan.visitsThisPeriod.used}`;
 }
 
 /**
@@ -98,10 +126,25 @@ export function renewalDate(date: Date, lang: Lang): string {
 export function memberCardFootnote(facts: MembershipFacts, lang: Lang): string | null {
   const sub = facts.subscription;
   if (sub && isSubscriptionActive(sub)) {
+    // An in-term cancel was accepted: active AND billed to its end, then it ends.
+    if (sub.scheduledCancelAt) {
+      return translate('account.np.cancel_scheduled', lang, { date: renewalDate(sub.scheduledCancelAt, lang) });
+    }
     return translate('account.renews', lang, { date: renewalDate(sub.currentPeriodEndsAt, lang) });
   }
   const pass = PassCopy.accountPass(hasActiveSubscription(facts), facts.passes);
   return pass ? PassCopy.validUntilLine(pass, lang) : null;
+}
+
+/**
+ * Under "Renews {date}" on a 12-month or 2-year package: "Commitment ends
+ * {date}", while the member is inside the term (never on a free trial, and
+ * not once an in-term cancel is scheduled: that line already says the end).
+ */
+export function commitmentLine(subscription: Subscription | null, lang: Lang): string | null {
+  if (!subscription || !isSubscriptionActive(subscription) || subscription.scheduledCancelAt) return null;
+  const end = inTermUntil(subscription);
+  return end ? translate('account.np.commitment_ends', lang, { date: renewalDate(end, lang) }) : null;
 }
 
 /** Dunning: the card says access is paused and offers the fix (iOS `isPastDue`). */
@@ -116,6 +159,17 @@ export function isPastDue(facts: Pick<MembershipFacts, 'subscription'>): boolean
  */
 export function planAllowanceDescription(subscription: Subscription, usage: Usage | null, lang: Lang): string {
   const parts = [planDisplayName(subscription)];
+  // A new package says what the website card says: LifePass 6 "Visits 6/mo",
+  // Daily and Black "Every day"; never the computed number as an allowance.
+  const plan = usage?.plan;
+  if (plan) {
+    parts.push(
+      plan.monthlyVisits
+        ? `${translate('plans.np.row.visits', lang)} ${translate('plans.np.value.per_month', lang, { count: plan.monthlyVisits.limit })}`
+        : translate('plans.np.value.every_day', lang),
+    );
+    return parts.join(SEPARATOR);
+  }
   if (usage?.network) parts.push(translate('account.allowance_gym', lang, { cap: usage.network.cap }));
   if (usage?.pools) parts.push(translate('account.allowance_pool', lang, { cap: usage.pools.cap }));
   return parts.join(SEPARATOR);

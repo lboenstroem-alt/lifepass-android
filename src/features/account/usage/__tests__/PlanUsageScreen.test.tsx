@@ -3,19 +3,25 @@
  * the app store the way Account leaves it: a Plus member's lanes, a pass
  * holder, a member in dunning, no plan, the banners, and Icelandic.
  */
-import { fireEvent, screen, within } from '@testing-library/react-native';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react-native';
+import { api, Reply } from '@test/server';
 
 import { decodeProfile } from '../../../../api/profile';
+import { stubApiClientPerTest } from '../../../../api/testing';
 import { setCurrentLanguage } from '../../../../i18n';
 import { resetAppStoreForTests, useAppStore } from '../../../../stores/appStore';
 import { MEMBER_A, profileJSON } from '../../../../stores/__tests__/storeHarness';
 import { currentRoute, renderPushed, settle } from '../../billing/__tests__/screenHarness';
 import PlanUsageScreen from '../PlanUsageScreen';
+import { PRODUCTION_CATALOGUE_JSON as PRODUCTION_CATALOGUE } from '@test/fixtures/catalogue';
 import { adventurerPass, PASS_ID_2, passOnlyUsageJSON, subscription, usageJSON } from './usageFixtures';
 
 // expo-font (behind @expo/vector-icons) imports expo-asset, which npm left
 // nested under expo/; the kit's own tests point Jest at it the same way.
 jest.mock('expo-asset', () => jest.requireActual('expo/node_modules/expo-asset'), { virtual: true });
+
+// A member on a new package reads the public catalogue (its sentences name the package).
+stubApiClientPerTest();
 
 beforeEach(() => {
   resetAppStoreForTests();
@@ -176,4 +182,145 @@ it('speaks Icelandic, with Icelandic month words and plurals', async () => {
   // Icelandic 21 takes the singular (PassCopy.visitsLeft).
   expect(screen.getByText('21 heimsókn eftir')).toBeTruthy();
   expect(screen.getByText('Hvernig heimsóknir virka')).toBeTruthy();
+});
+
+describe('a member on a new package (LifePass 6, Daily, Black)', () => {
+  /** Daily's usage as the server sends it: a computed network cap (no resetsAt) that is not a limit. */
+  const dailyUsage = (planExtra: Record<string, unknown> = {}) =>
+    usageJSON({
+      tier: 'daily',
+      network: { used: 12, cap: 31 },
+      pools: null,
+      daily: { used: 1, cap: 1 },
+      concurrent: { open: 1, cap: 4 },
+      topup: { available: false, prices: { gym: 2490, studio: null, pool: null } },
+      plan: {
+        monthlyVisits: null,
+        visitsThisPeriod: { used: 12, resetsAt: '2027-01-21T10:00:00.000Z' },
+        pools: 'included',
+        visitsPerDay: 1,
+        visitsToday: 1,
+        openBookings: { open: 1, limit: 4 },
+        freeBoutiqueClasses: null,
+        lagoons: 'one_time_price',
+        noShowFeeIsk: null,
+        guestPass: null,
+        ...planExtra,
+      },
+    });
+
+  it("Daily: today's visit and this period's visits, never the computed number, 'left' or 'At limit'", async () => {
+    api.on('GET', '/catalog/plans', Reply.ok(PRODUCTION_CATALOGUE));
+    member(dailyUsage(), subscription());
+    await show();
+
+    const today = within(screen.getByTestId('usage.lane.today'));
+    expect(today.getByText("Today's visit")).toBeTruthy();
+    expect(today.getByText('Used')).toBeTruthy();
+    expect(today.getByText('Resets at midnight')).toBeTruthy();
+    const period = within(screen.getByTestId('usage.lane.period'));
+    expect(period.getByText('Visits this period')).toBeTruthy();
+    expect(period.getByText('12')).toBeTruthy();
+    expect(period.getByText('1 visit a day')).toBeTruthy();
+    expect(within(screen.getByTestId('usage.lane.open')).getByText('1 of 4')).toBeTruthy();
+
+    expect(screen.queryByTestId('usage.lane.gym')).toBeNull();
+    expect(screen.queryByTestId('usage.lane.daily')).toBeNull();
+    expect(screen.queryByTestId('usage.topUp')).toBeNull();
+    expect(screen.queryByText(/31/)).toBeNull();
+    expect(screen.queryByText(/At limit/)).toBeNull();
+
+    // "How visits work": Daily's own sentence and lagoon rule, no top-up line, the reset line kept.
+    await waitFor(() =>
+      expect(screen.getByText('Daily gives you one visit every day at any gym, studio or pool.')).toBeTruthy(),
+    );
+    expect(
+      screen.getByText("On Daily, lagoons and premium venues are paid per visit and never use a visit. Daily pays the venue's standard price."),
+    ).toBeTruthy();
+    expect(screen.queryByTestId('usage.explainer.allowance')).toBeNull();
+    expect(screen.queryByTestId('usage.explainer.topup')).toBeNull();
+    expect(screen.queryByTestId('usage.explainer.premium')).toBeNull();
+    expect(screen.getByText(/Allowances reset on your billing date/)).toBeTruthy();
+  });
+
+  it('Daily with no visit held today, in Icelandic', async () => {
+    api.on('GET', '/catalog/plans', Reply.ok(PRODUCTION_CATALOGUE));
+    setCurrentLanguage('is');
+    member(dailyUsage({ visitsToday: 0 }), subscription(), 'is');
+    await show();
+    const today = within(screen.getByTestId('usage.lane.today'));
+    expect(today.getByText('Heimsókn dagsins')).toBeTruthy();
+    expect(today.getByText('Laus')).toBeTruthy();
+    expect(within(screen.getByTestId('usage.lane.period')).getByText('1 heimsókn á dag')).toBeTruthy();
+  });
+
+  it('LifePass 6: the visits lane is "Visits" (swims count in the 6), with its real limit', async () => {
+    api.on('GET', '/catalog/plans', Reply.ok(PRODUCTION_CATALOGUE));
+    member(
+      usageJSON({
+        tier: 'lifepass-6',
+        network: { used: 3, cap: 6, resetsAt: '2027-01-21T10:00:00.000Z' },
+        pools: null,
+        daily: { used: 0, cap: 1 },
+        concurrent: { open: 0, cap: 2 },
+        plan: {
+          monthlyVisits: { limit: 6, used: 3, resetsAt: '2027-01-21T10:00:00.000Z' },
+          visitsThisPeriod: { used: 3, resetsAt: '2027-01-21T10:00:00.000Z' },
+          pools: 'included',
+          visitsPerDay: 1,
+          visitsToday: 0,
+          openBookings: { open: 0, limit: 2 },
+          freeBoutiqueClasses: null,
+          lagoons: 'one_time_price',
+          noShowFeeIsk: null,
+          guestPass: null,
+        },
+      }),
+      subscription(),
+    );
+    await show();
+    const gym = within(screen.getByTestId('usage.lane.gym'));
+    expect(gym.getByText('Visits')).toBeTruthy();
+    expect(gym.getByText('3 of 6')).toBeTruthy();
+    expect(gym.getByText('3 left')).toBeTruthy();
+    expect(screen.getByTestId('usage.lane.daily')).toBeTruthy();
+    await waitFor(() => expect(screen.getByTestId('usage.explainer.package')).toBeTruthy());
+    expect(screen.getByTestId('usage.explainer.topup')).toBeTruthy();
+  });
+
+  it("Black: its free boutique classes are a real limit, so they read as a lane", async () => {
+    api.on('GET', '/catalog/plans', Reply.ok(PRODUCTION_CATALOGUE));
+    member(
+      dailyUsage({
+        freeBoutiqueClasses: { limit: 4, used: 1, resetsAt: '2027-01-21T10:00:00.000Z', scope: 'total' },
+        lagoons: 'member_price',
+      }),
+      subscription(),
+    );
+    const usage = useAppStore.getState().profile!.usage!;
+    useAppStore.setState({
+      profile: { ...useAppStore.getState().profile!, usage: { ...usage, tier: 'all-access' } },
+    });
+    await show();
+    const boutique = within(screen.getByTestId('usage.lane.boutique'));
+    expect(boutique.getByText('Boutique classes, no fee')).toBeTruthy();
+    expect(boutique.getByText('1 of 4')).toBeTruthy();
+    expect(boutique.getByText('3 left')).toBeTruthy();
+    expect(boutique.getByText('Resets on 21 Jan 2027')).toBeTruthy();
+    await waitFor(() =>
+      expect(screen.getByText('On Black, lagoons and premium venues are paid per visit and never use a visit. Black pays the member price.')).toBeTruthy(),
+    );
+  });
+
+  it('without the catalogue the package lines are left out, never guessed', async () => {
+    api.on('GET', '/catalog/plans', Reply.problem(503, 'internal_error'));
+    member(dailyUsage(), subscription());
+    await show();
+    await settle();
+    expect(screen.queryByTestId('usage.explainer.package')).toBeNull();
+    expect(screen.queryByTestId('usage.explainer.lagoons')).toBeNull();
+    expect(screen.queryByTestId('usage.explainer.allowance')).toBeNull();
+    expect(screen.queryByTestId('usage.explainer.premium')).toBeNull();
+    expect(screen.getByTestId('usage.explainer.reset')).toBeTruthy();
+  });
 });

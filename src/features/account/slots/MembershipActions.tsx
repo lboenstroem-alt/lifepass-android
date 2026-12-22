@@ -3,14 +3,18 @@
  * "Change plan"): the membership actions iOS offers there. On iOS 2.5.6 that
  * is one row, "Cancel subscription", shown while the member holds a plan
  * (active or past due) that is not already ending. There is no resume or
- * un-cancel on iOS, so none here.
+ * un-cancel on iOS, so none here. Inside a 12-month or 2-year term its
+ * subtitle says when the commitment ends; once an in-term cancel is
+ * scheduled the row is gone (the member card says when it ends).
  */
+import { inTermUntil } from '../../../api/subscriptions';
 import { useAppStore } from '../../../stores/appStore';
 import CancelSubscriptionRow from '../membership/CancelSubscriptionRow';
 import { canCancelSubscription, confirmCancelSubscription } from '../membership/cancelFlow';
 
 export default function MembershipActions() {
   const cancellable = useAppStore((state) => canCancelSubscription(state.subscription));
+  const termEnd = useAppStore((state) => inTermUntil(state.subscription));
   if (!cancellable) return null;
-  return <CancelSubscriptionRow onPress={confirmCancelSubscription} />;
+  return <CancelSubscriptionRow onPress={confirmCancelSubscription} termEnd={termEnd} />;
 }

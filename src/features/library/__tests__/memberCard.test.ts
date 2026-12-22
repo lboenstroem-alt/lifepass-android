@@ -76,3 +76,27 @@ describe('the name and the letter', () => {
     expect(memberCardInitial('')).toBe('');
   });
 });
+
+describe('a member on a new package (LifePass 6, Daily, Black)', () => {
+  const planBlock = (monthly: boolean) => ({
+    monthlyVisits: monthly ? { limit: 6, used: 3, resetsAt: '2027-01-21T10:00:00.000Z' } : null,
+    visitsThisPeriod: { used: monthly ? 3 : 12, resetsAt: '2027-01-21T10:00:00.000Z' },
+    pools: 'included',
+    visitsPerDay: 1,
+    visitsToday: 0,
+    openBookings: { open: 0, limit: monthly ? 2 : 4 },
+    freeBoutiqueClasses: null,
+    lagoons: 'one_time_price',
+    noShowFeeIsk: null,
+    guestPass: null,
+  });
+
+  it('LifePass 6: "Visits 3/6"; Daily and Black: this period\'s visits, never their computed monthly number', () => {
+    const six = usageOf({ tier: 'lifepass-6', network: { used: 3, cap: 6, resetsAt: '2027-01-21T10:00:00.000Z' }, pools: null, plan: planBlock(true) });
+    expect(memberCardCaps(six, en)).toBe('Visits 3/6');
+    expect(memberCardCaps(six, is)).toBe('Heimsóknir 3/6');
+    const daily = usageOf({ tier: 'daily', network: { used: 12, cap: 31 }, pools: null, plan: planBlock(false) });
+    expect(memberCardCaps(daily, en)).toBe('Visits this period 12');
+    expect(memberCardCaps(daily, en)).not.toMatch(/31/);
+  });
+});

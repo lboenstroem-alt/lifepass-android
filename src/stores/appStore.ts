@@ -285,6 +285,12 @@ export const selectIsPastDue = (s: AppStoreState): boolean => isSubscriptionPast
 export const selectPlanName = (s: AppStoreState): string | null =>
   s.subscription ? planDisplayName(s.subscription) : null;
 export const selectUsage = (s: AppStoreState): Usage | null => s.profile?.usage ?? null;
+/**
+ * The member is on a new package (LifePass 6, Daily, Black): the profile's
+ * `usage.plan` is there. The booking and walk-in words that are true only of
+ * Base, Plus and Max read this.
+ */
+export const selectIsNewPackageMember = (s: AppStoreState): boolean => s.profile?.usage?.plan != null;
 export const selectActivePasses = (s: AppStoreState): readonly ActivePass[] => activePasses(s.profile);
 export const selectIsKennitalaVerified = (s: AppStoreState): boolean => s.profile?.kennitalaVerified ?? false;
 export const selectHasHealthConsent = (s: AppStoreState): boolean => !!s.profile?.health?.consent;

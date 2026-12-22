@@ -10,19 +10,71 @@
  *   "Something went wrong" ........... the error in the member's words
  *
  * Once the cancellation is scheduled the membership reads
- * `cancelAtPeriodEnd`, and the row is gone (there is no un-cancel).
+ * `cancelAtPeriodEnd` (or, inside a term, `scheduledCancelAt`), and the row is
+ * gone (there is no un-cancel).
+ *
+ * THE CONFIRM SAYS WHAT WILL HAPPEN (the website's words):
+ *   inside a 12-month or 2-year term   active and billed until the term's end,
+ *                                      then ends; the release from the term
+ *                                      (illness, injury, pregnancy, moving away)
+ *                                      and Terms section 6; "Cancel at end of term"
+ *   a free trial (`*-trial`)           it ends now and nothing is charged
+ *   anything else                      today's words: active to the period end
  */
 import { errorMessage, isCancellation, newIdempotencyKey } from '../../../api';
-import { isSubscriptionActive, type Subscription } from '../../../api/subscriptions';
+import { inTermUntil, isSubscriptionActive, isTrialSubscription, type Subscription } from '../../../api/subscriptions';
 import { showDialog } from '../../../components/ui/Dialog';
 import { currentLanguage, t } from '../../../i18n';
+import { formatDateTemplate } from '../../../i18n/format';
 import { useAppStore } from '../../../stores/appStore';
 
 import { cancelConfirmationBody, cancelSubscription } from './cancelSubscription';
 
 /** The row's rule (iOS): a plan the member holds (active or past due) that is not already ending. */
 export function canCancelSubscription(subscription: Subscription | null): boolean {
-  return subscription !== null && isSubscriptionActive(subscription) && subscription.cancelAtPeriodEnd !== true;
+  return (
+    subscription !== null &&
+    isSubscriptionActive(subscription) &&
+    subscription.cancelAtPeriodEnd !== true &&
+    !subscription.scheduledCancelAt
+  );
+}
+
+/** The confirm's words for `subscription` (exported for tests). */
+export function cancelConfirmCopy(subscription: Subscription): {
+  readonly title: string;
+  readonly message: string;
+  readonly keep: string;
+  readonly confirm: string;
+} {
+  if (isTrialSubscription(subscription)) {
+    return {
+      title: t('account.np.cancel_trial_title'),
+      message: t('account.np.cancel_trial_body'),
+      keep: t('account.np.cancel_trial_keep'),
+      confirm: t('account.np.cancel_trial_button'),
+    };
+  }
+  const termEnd = inTermUntil(subscription);
+  if (termEnd) {
+    const date = formatDateTemplate(termEnd, 'dMMMy', currentLanguage());
+    return {
+      title: t('account.cancel_sub_title'),
+      message: [
+        t('account.np.cancel_in_term_body', { date }),
+        t('account.np.cancel_in_term_support'),
+        t('account.np.cancel_in_term_terms'),
+      ].join('\n\n'),
+      keep: t('account.cancel_sub_keep_b'),
+      confirm: t('account.np.cancel_in_term_button'),
+    };
+  }
+  return {
+    title: t('account.cancel_sub_title'),
+    message: t('account.cancel_sub_body'),
+    keep: t('account.cancel_sub_keep_b'),
+    confirm: t('common.cancel'),
+  };
 }
 
 /** A cancel on its way: a second confirm while it runs sends nothing. */
@@ -37,13 +89,15 @@ function signedInMember(): string | null {
 
 /** Asks first (iOS `.alert(account.cancel_sub_title)`): "Keep subscription" is the cancel role, "Cancel" the destructive one. */
 export function confirmCancelSubscription(): void {
-  if (!canCancelSubscription(useAppStore.getState().subscription)) return;
+  const subscription = useAppStore.getState().subscription;
+  if (!subscription || !canCancelSubscription(subscription)) return;
+  const copy = cancelConfirmCopy(subscription);
   showDialog({
-    title: t('account.cancel_sub_title'),
-    message: t('account.cancel_sub_body'),
+    title: copy.title,
+    message: copy.message,
     buttons: [
-      { label: t('account.cancel_sub_keep_b'), role: 'cancel', testID: 'cancelSub.keep' },
-      { label: t('common.cancel'), role: 'destructive', onPress: () => void cancelMembership(), testID: 'cancelSub.confirm' },
+      { label: copy.keep, role: 'cancel', testID: 'cancelSub.keep' },
+      { label: copy.confirm, role: 'destructive', onPress: () => void cancelMembership(), testID: 'cancelSub.confirm' },
     ],
     testID: 'cancelSub.confirmDialog',
   });

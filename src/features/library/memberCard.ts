@@ -9,7 +9,10 @@
  *   badge    the active plan's name, else the usage tier, else "VIEW PLANS",
  *            upper case; always there and always opens Plans, so a member
  *            with no plan has a way in as well
- *   caps     this period's lanes ("Gym 3/8 · Pool 2/4"), only with a tier
+ *   caps     this period's lanes ("Gym 3/8 · Pool 2/4"), only with a tier;
+ *            on a new package its own visits ("Visits 3/6" on LifePass 6,
+ *            "Visits this period 12" on Daily and Black, whose monthly
+ *            number is not a limit and is never shown)
  *
  * "Active" is a plan held (`active` or `past_due`), as iOS `isActive` reads
  * it. The card has no credit balance: v1 has none.
@@ -58,6 +61,12 @@ export function memberCardBadge(subscription: Subscription | null, usage: Usage 
 /** "Gym 3/8 · Pool 2/4" (`library.caps_gym`, `library.caps_pool`); null with no tier or no lane. */
 export function memberCardCaps(usage: Usage | null, translate: Translate): string | null {
   if (!usage || usage.tier === null) return null;
+  const plan = usage.plan;
+  if (plan) {
+    return plan.monthlyVisits
+      ? `${translate('usage.np.visits')} ${plan.monthlyVisits.used}/${plan.monthlyVisits.limit}`
+      : `${translate('usage.np.visits_this_period')} ${plan.visitsThisPeriod.used}`;
+  }
   const parts: string[] = [];
   if (usage.network) {
     parts.push(translate('library.caps_gym', { used: String(usage.network.used), cap: String(usage.network.cap) }));
