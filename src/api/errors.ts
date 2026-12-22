@@ -97,7 +97,11 @@ export interface CoachFreeMessages {
   readonly resetsAt?: Date;
 }
 
-/** Where the Coach's Get a membership button goes (`action: "plans"`, or a web `url`). */
+/**
+ * Where the Coach's Get a membership button goes: `action: "plans"` or
+ * `"web"` open the app's Memberships tab (since 3.2.0 the app sells what the
+ * web page would); any other action opens the web `url`.
+ */
 export interface CoachUpgrade {
   readonly action?: string;
   readonly url?: string;

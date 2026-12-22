@@ -545,7 +545,7 @@ describe('the free tier', () => {
     expect(screen.getByText('Plans {}')).toBeOnTheScreen();
   });
 
-  it('…or the web page when the server asks for something this build has no screen for', async () => {
+  it('"web" (the server\'s answer since the new packages launched) opens the app\'s memberships screen too, never the website', async () => {
     const open = jest.spyOn(Linking, 'openURL').mockResolvedValue(true);
     try {
       await renderCoach();
@@ -557,7 +557,27 @@ describe('the free tier', () => {
         }),
       );
       await fireEvent.press(screen.getByRole('button', { name: en('coach.free.limit.cta') }));
-      expect(open).toHaveBeenCalledWith('https://www.lifepass.is/plans');
+      await settle();
+      expect(screen.getByText('Plans {}')).toBeOnTheScreen();
+      expect(open).not.toHaveBeenCalled();
+    } finally {
+      open.mockRestore();
+    }
+  });
+
+  it('…or the web page when the server asks for something this build has no screen for', async () => {
+    const open = jest.spyOn(Linking, 'openURL').mockResolvedValue(true);
+    try {
+      await renderCoach();
+      await act(async () =>
+        useCoachStore.setState({
+          freeLimitReached: true,
+          freeMessages: { limit: 3, remaining: 0 },
+          upgrade: { action: 'some-future-page', url: 'https://www.lifepass.is/somewhere' },
+        }),
+      );
+      await fireEvent.press(screen.getByRole('button', { name: en('coach.free.limit.cta') }));
+      expect(open).toHaveBeenCalledWith('https://www.lifepass.is/somewhere');
     } finally {
       open.mockRestore();
     }

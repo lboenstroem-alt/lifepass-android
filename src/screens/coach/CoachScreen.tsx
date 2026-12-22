@@ -91,6 +91,12 @@ import VenueCarouselMessage from './VenueCarouselMessage';
 
 const BACKGROUND = require('../../../assets/bg-chat.jpg');
 
+/**
+ * The free tier's `upgrade.action` values that open the app's own Memberships
+ * tab rather than `upgrade.url` (see `openMembership`).
+ */
+const IN_APP_UPGRADE_ACTIONS: ReadonlySet<string> = new Set(['plans', 'web']);
+
 /** The input grows to five lines (iOS `.lineLimit(1...5)`). */
 const INPUT_LINES = 5;
 const INPUT_LINE_HEIGHT = 20;
@@ -297,9 +303,16 @@ export default function CoachScreen({ navigation, route }: Partial<TabRootProps<
     setReport((current) => (current?.id === id ? null : current));
   }, []);
 
-  /** The app's own memberships screen; the public plans page only when the server asks for one this build has no screen for. */
+  /**
+   * The app's own memberships screen; the public plans page only when the
+   * server asks for one this build has no screen for. `web` is the server's
+   * answer since the new packages launched (21 Dec 2026): it sends apps that
+   * could only sell the closed Base, Plus and Max to lifepass.is/plans, which
+   * also sells the trial and the longer terms. This build sells the new
+   * packages itself, so `web` opens its own Memberships tab too.
+   */
   const openMembership = useCallback(() => {
-    if (upgrade?.action && upgrade.action !== 'plans' && upgrade.url) {
+    if (upgrade?.action && !IN_APP_UPGRADE_ACTIONS.has(upgrade.action) && upgrade.url) {
       void Linking.openURL(upgrade.url);
     } else {
       perform({ kind: 'plans' });
