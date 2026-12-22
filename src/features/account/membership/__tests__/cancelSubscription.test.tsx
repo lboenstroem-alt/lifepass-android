@@ -260,19 +260,31 @@ describe('a new package with a 12-month or 2-year term (bought on the website)',
     expect(screen.getByText('Keep subscription')).toBeTruthy();
   });
 
+  it('a free trial reads the website\'s Icelandic label', async () => {
+    signInWith({ ...PLUS_SUBSCRIPTION, productSlug: 'plan-lifepass-6-trial', productName: 'LifePass 6 - 14-day trial' });
+    setCurrentLanguage('is');
+    await renderRow();
+    expect(screen.getByTestId('account.row.cancelSubscription').props.accessibilityLabel).toBe('Hætta við prufutímann');
+    expect(screen.queryByText(lookup('account.cancel_sub_keep', 'is'))).toBeNull();
+  });
+
   it('a cancel already scheduled inside the term: no row', async () => {
     signInWith({ ...IN_TERM, scheduledCancelAt: '2028-12-21T10:14:03.512Z' });
     await renderRow();
     expect(screen.queryByTestId('account.row.cancelSubscription')).toBeNull();
   });
 
-  it('a free trial: it ends now, nothing charged; the answer says so', async () => {
+  it('a free trial: the row is the website\'s "Cancel free trial"; it ends now, nothing charged; the answer says so', async () => {
     signInWith({ ...IN_TERM, productSlug: 'plan-daily-24m-trial', productName: 'Daily (2 years) - 14-day trial' });
     api.on('POST', '/subscriptions/cancel', Reply.ok({ status: 'trial_cancelled', subscriptionId: PLUS_SUBSCRIPTION.id, endedAt: '2027-01-02T00:00:00.000Z' }));
     api.on('GET', '/subscriptions', Reply.ok(null));
     await renderRow();
-    // Never the in-term words for a trial.
-    expect(screen.getByLabelText('Cancel subscription, Keep until end of period')).toBeTruthy();
+    // Never the in-term words for a trial, and never "Keep until end of period": a cancelled trial ends at once.
+    expect(screen.getByTestId('account.row.cancelSubscription').props.accessibilityLabel).toBe('Cancel free trial');
+    expect(screen.getByText('Cancel free trial')).toBeTruthy();
+    expect(screen.queryByText(lookup('account.cancel_sub', 'en'))).toBeNull();
+    expect(screen.queryByText(lookup('account.cancel_sub_keep', 'en'))).toBeNull();
+    expect(screen.queryByText(/Commitment ends/)).toBeNull();
     await fireEvent.press(screen.getByTestId('account.row.cancelSubscription'));
     await settle();
     expect(screen.getByText('Cancel your free trial?')).toBeTruthy();
