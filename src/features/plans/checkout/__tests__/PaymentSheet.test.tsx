@@ -782,13 +782,15 @@ describe('a new package', () => {
       'Þú hefur 14 daga rétt til að falla frá samningi (sjá lið 6.4 í skilmálum).',
     );
     expect(screen.getByTestId('plans.mandate.legal')).toHaveTextContent(
-      'Með því að smella á "Áfram í greiðslu" samþykkir þú afpöntunarstefnu og söluskilmála LifePass, sem þar með verða hluti af samningi þínum við Sporta ehf.',
+      'Með því að smella á „Áfram í greiðslu“ samþykkir þú afpöntunarstefnu og söluskilmála LifePass, sem þar með verða hluti af samningi þínum við Sporta ehf.',
     );
+    // A line of its own, so the documents are named in the nominative.
+    expect(screen.getByTestId('plans.mandate.legal_links')).toHaveTextContent('Skilmálar og persónuverndarstefna');
     // The Icelandic Terms, in the member's language.
     const openURL = jest.spyOn(ReactNative.Linking, 'openURL').mockResolvedValue(true);
-    await fireEvent.press(screen.getByRole('link', { name: 'skilmála' }));
+    await fireEvent.press(screen.getByRole('link', { name: 'Skilmálar' }));
     expect(openURL).toHaveBeenCalledWith('https://www.lifepass.is/is/terms');
-    await fireEvent.press(screen.getByRole('link', { name: 'persónuverndarstefnu' }));
+    await fireEvent.press(screen.getByRole('link', { name: 'persónuverndarstefna' }));
     expect(openURL).toHaveBeenLastCalledWith('https://www.lifepass.is/is/privacy');
     openURL.mockRestore();
     const icelandicBox = screen.getByRole('checkbox', { name: is('plans.np.start_today') });

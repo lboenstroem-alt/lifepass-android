@@ -45,8 +45,8 @@ export const MerchantInfo = {
    * `plansCopy.alreadySubscribedError`). The website prints a person's own
    * address there; this repository is public and keeps no personal data, so
    * the app names the support address every other refusal names
-   * (`REFUSAL_SUPPORT_URL`). The owner may choose another: it is this one
-   * value.
+   * (`REFUSAL_SUPPORT_URL`). iOS 3.4.0 is set to print the same address (the
+   * coordinator's decision, 22 Dec 2026); a change is this one value here.
    */
   membershipChangesEmail: 'support@lifepass.is',
   /** Terms of sale and cancellation policy: one document covers both. */

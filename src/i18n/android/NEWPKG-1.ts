@@ -11,15 +11,21 @@
 // every key here is in the generated tables and the packs test names it:
 // delete it from this pack then.
 //
-// ONE DIFFERENCE FROM iOS: `plans.np.err.has_membership`. The website's
-// sentence (and iOS) names a person's own address; this repository is public
-// and keeps no personal data, so the app fills `{address}` from
-// `MerchantInfo.membershipChangesEmail` (support@lifepass.is) instead. Once
-// the tables are regenerated from iOS, iOS's words win: decide before then.
+// THE ADDRESS IN `plans.np.err.has_membership`. The website's sentence names
+// a person's own address; this repository is public and keeps no personal
+// data, so the app fills `{address}` from `MerchantInfo.membershipChangesEmail`
+// (support@lifepass.is), the address every other refusal names. iOS 3.4.0
+// is set to print the same address (the coordinator's decision, 22 Dec 2026),
+// so tables regenerated from iOS say the same.
 //
 // THE WORDS ARE THE WEBSITE'S, word for word (monorepo origin/main
 // 12138130b), except `plans.np.none_on_sale`, which is new and waits for the
-// owner's OK:
+// owner's OK, and two Icelandic details settled for both apps on 22 Dec 2026:
+// `plans.np.legal` quotes the button „like this“, as Icelandic does, and
+// `plans.np.legal_links`, a line of its own under that sentence, names the
+// documents in the nominative ("Skilmálar og persónuverndarstefna"; inside
+// the website's sentence they are objects, "skilmála og
+// persónuverndarstefnu"):
 //   plans.np.under_price ... plans.np.value.none   plansCopy.newPackages / plansCopy.rows
 //                                                  (components/plans/plans-copy.ts, the card)
 //   plans.np.legal, plans.np.legal_links            plansCopy.modalLegalStart/End, legal links
@@ -177,8 +183,8 @@ export default definePack({
     'plans.np.value.none': 'Engin',
     'plans.np.none_on_sale': 'Engar áskriftir eru til sölu eins og er. Áskriftir sem þú ert nú þegar með gilda áfram.',
     'plans.np.legal':
-      'Með því að smella á "{button}" samþykkir þú afpöntunarstefnu og söluskilmála LifePass, sem þar með verða hluti af samningi þínum við Sporta ehf.',
-    'plans.np.legal_links': '[skilmála]({terms}) og [persónuverndarstefnu]({privacy})',
+      'Með því að smella á „{button}“ samþykkir þú afpöntunarstefnu og söluskilmála LifePass, sem þar með verða hluti af samningi þínum við Sporta ehf.',
+    'plans.np.legal_links': '[Skilmálar]({terms}) og [persónuverndarstefna]({privacy})',
     'plans.np.withdrawal': 'Þú hefur 14 daga rétt til að falla frá samningi (sjá lið 6.4 í skilmálum).',
     'plans.np.start_today': 'Ég óska eftir að áskriftin hefjist í dag (sjá lið 6.4 í skilmálum).',
     'plans.np.err.start_today': 'Hakaðu í reitinn til að hefja áskriftina í dag og haltu svo áfram.',
