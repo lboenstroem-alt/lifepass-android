@@ -18,6 +18,13 @@
  * a drop-in it says what the total buys ("Pay ISK 4,640 for drop-in and
  * guests"): "Buy drop-in" over that total would label the guests' share as
  * the member's own fee.
+ *
+ * THE NEW PACKAGES (LifePass 6, Daily, Black) bring two reasons of their own
+ * (since API 0.64.0), each in the website's scanner words: `premium_plan_price`
+ * (a lagoon or premium venue is paid per visit on the package, no visit
+ * used) and `boutique_day_visit` (a boutique studio on Daily or Black: the
+ * day's visit plus the studio's fee). Without them the generic "a surcharge
+ * applies" line would read as if a plan visit were used too.
  */
 import type { ChargeConsentOffer } from '../../../api';
 import { iskPrefix, translate, type Lang } from '../../../i18n';
@@ -111,6 +118,10 @@ function reasonMessage(context: ConsentContext, price: string, lang: Lang): stri
       return t('consent.surcharge_premium_pass_visit', { price });
     case 'premium_subscriber_visit':
       return t('consent.surcharge_premium_subscriber_visit', { price });
+    case 'premium_plan_price':
+      return t('consent.walkin_premium_plan_price', { price });
+    case 'boutique_day_visit':
+      return t('consent.walkin_boutique_day_visit', { price });
     default:
       return t('consent.surcharge', { price });
   }

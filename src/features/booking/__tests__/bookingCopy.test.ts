@@ -70,6 +70,7 @@ describe('the disclosure', () => {
     ['premium_subscriber_visit', 'consent.surcharge_premium_subscriber_visit'],
     ['premium_visit_kept', 'consent.surcharge_premium_visit_kept'],
     ['premium_no_plan', 'consent.surcharge_premium_no_plan'],
+    ['boutique_day_visit', 'consent.surcharge_boutique_day_visit'],
     [null, 'consent.disclosure.surcharge'],
   ])('a surcharge for %s reads %s', (reason, key) => {
     for (const lang of LANGS) {
@@ -134,6 +135,36 @@ describe('the disclosure', () => {
     expect(lines[0]).toBe(fill('consent.group_own_oov', 'en', 'ISK 4,900'));
     expect(lines.slice(1, 3)).toEqual(['1 × Adult at ISK 4,900 each.', '1 × Child at ISK 3,000 each.']);
     expect(lines.join(' ')).not.toContain('3,950');
+  });
+});
+
+describe('the new packages (LifePass 6, Daily, Black)', () => {
+  const group = preview({
+    priceIsk: 14_700,
+    surchargeReason: 'premium_visit_kept',
+    breakdown: { participants: 3, ownAmountIsk: 4_900, guestUnitIsk: 4_900, guestCount: 2, guests: null },
+  });
+
+  it("a group's own place at a lagoon is its price alone, never 'the member price, you keep your monthly visit'", () => {
+    expect(bookingCopy('en', { newPlanMember: true }).disclosureText(group).split('\n')[0]).toBe('Your spot: ISK 4,900.');
+    expect(bookingCopy('is', { newPlanMember: true }).disclosureText(group).split('\n')[0]).toBe('Þitt sæti: ISK 4,900.');
+    expect(
+      bookingCopy('en', { newPlanMember: true })
+        .chargeConsentMessage({ pendingOffer: { kind: 'surcharge', amountIsk: 14_700 }, preview: group, offerWasReoffered: false })
+        .split('\n')[0],
+    ).toBe('Your spot: ISK 4,900.');
+    // Base, Plus and Max keep their line.
+    expect(bookingCopy('en').disclosureText(group).split('\n')[0]).toBe(fill('consent.group_own_kept', 'en', 'ISK 4,900'));
+  });
+
+  it('a boutique class on Daily or Black uses that day\'s visit plus the fee, in the website\'s words', () => {
+    const p = preview({ surchargeReason: 'boutique_day_visit', priceIsk: 2_000 });
+    expect(bookingCopy('en').disclosureText(p)).toBe(
+      'This is a boutique studio: the booking uses your visit for that day plus a fee of ISK 2,000, charged when you confirm.',
+    );
+    expect(
+      bookingCopy('is').chargeConsentMessage({ pendingOffer: { kind: 'surcharge', amountIsk: 2_000 }, preview: p, offerWasReoffered: false }),
+    ).toBe('Þetta er boutique-stúdíó: bókunin notar heimsókn þess dags auk ISK 2,000 gjalds, sem er greitt þegar þú staðfestir.');
   });
 });
 

@@ -12,6 +12,17 @@
  *
  * Pure functions of their inputs and a language, so the class sheet (CLASS-2)
  * and the tests read the same sentences the flow shows.
+ *
+ * THE NEW PACKAGES (LifePass 6, Daily, Black). This build sends no
+ * `X-LifePass-Features: plan-rules`, so the server answers in the shapes the
+ * released apps read (docs/05 "What the released apps show"). Two of them
+ * need words of their own, the website's:
+ * - a group's own place at a premium venue, `premium_visit_kept`, is not
+ *   "at the member price, you keep your monthly visit" for a member on a new
+ *   package (LifePass 6 and Daily pay the one-time price, and no plan visit
+ *   is ever used there): "Your spot: {price}." (`newPlanMember`);
+ * - `boutique_day_visit` (a boutique class on Daily, or on Black after its
+ *   free classes) uses that day's visit plus the studio's fee.
  */
 import type { Ionicons } from '@expo/vector-icons';
 
@@ -55,8 +66,14 @@ export function isNotOpenReason(reason: string | null | undefined): boolean {
   return reason === 'event_not_open' || reason === 'outside_registration_window';
 }
 
+/** Who is booking, where the words differ by plan. */
+export interface BookingCopyOptions {
+  /** The member is on a new package (`usage.plan` present). */
+  readonly newPlanMember?: boolean;
+}
+
 /** The booking copy in `lang` ("en" or "is"). */
-export function bookingCopy(lang: Lang) {
+export function bookingCopy(lang: Lang, options: BookingCopyOptions = {}) {
   const t = (key: string, params?: Params) => translate(key, lang, params);
 
   /**
@@ -84,6 +101,9 @@ export function bookingCopy(lang: Lang) {
       case 'premium_out_of_visits':
         return t('consent.group_own_oov', { price });
       case 'premium_visit_kept':
+        // A new package pays per visit there and never uses a plan visit:
+        // the price alone (the website's words).
+        if (options.newPlanMember) return t('consent.group_own_new_plan', { price });
         // Money only because the member CHOSE to keep the visit: the _oov
         // copy would claim they had none left.
         return t('consent.group_own_kept', { price });
@@ -99,6 +119,9 @@ export function bookingCopy(lang: Lang) {
         return t('consent.surcharge_boutique_overflow', { price });
       case 'boutique_access':
         return t('consent.surcharge_boutique_access', { price });
+      case 'boutique_day_visit':
+        // Daily, or Black after its free classes: the day's visit plus the fee.
+        return t('consent.surcharge_boutique_day_visit', { price });
       case 'premium_out_of_visits':
         return t('consent.surcharge_premium_out_of_visits', { price });
       case 'premium_pass_visit':

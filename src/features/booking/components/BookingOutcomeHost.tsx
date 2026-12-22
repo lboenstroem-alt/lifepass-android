@@ -21,6 +21,7 @@ import { Linking } from 'react-native';
 import { ctaLabelKey, REFUSAL_WEB_PROFILE_URL, type RefusalCta } from '../../../api/refusals';
 import { Dialog, type DialogButton } from '../../../components/ui';
 import { useT, type Lang } from '../../../i18n';
+import { selectIsNewPackageMember, useAppStore } from '../../../stores/appStore';
 import { bookingCopy, confirmedBody, payOutcomeMessage, payOutcomeTitle } from '../bookingCopy';
 import { usesClasses, type BookingSession, type BookingSessionStore } from '../bookingSession';
 import { useBooking } from '../useBookingSession';
@@ -56,7 +57,8 @@ export function outcomeDialog(
   },
 ): DialogContent | null {
   const state = actions.current ?? ((): BookingSession => s);
-  const copy = bookingCopy(lang);
+  // A group's own place reads by the member's plan (./bookingCopy.ts).
+  const copy = bookingCopy(lang, { newPlanMember: selectIsNewPackageMember(useAppStore.getState()) });
 
   // 402 charge consent: the disclosed price, kind-aware, with the
   // price-changed note on a re-offer.

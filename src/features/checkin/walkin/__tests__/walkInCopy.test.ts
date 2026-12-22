@@ -48,6 +48,9 @@ describe('consent', () => {
     ['surcharge', 'premium_out_of_visits', 'consent.surcharge_premium_out_of_visits'],
     ['surcharge', 'premium_pass_visit', 'consent.surcharge_premium_pass_visit'],
     ['surcharge', 'premium_subscriber_visit', 'consent.surcharge_premium_subscriber_visit'],
+    // The new packages (since API 0.64.0), in the website's scanner words.
+    ['surcharge', 'premium_plan_price', 'consent.walkin_premium_plan_price'],
+    ['surcharge', 'boutique_day_visit', 'consent.walkin_boutique_day_visit'],
     ['surcharge', 'a_reason_from_the_future', 'consent.surcharge'],
     ['topup', 'boutique_overflow', 'consent.topup_boutique_overflow'],
     ['topup', 'boutique_not_included', 'consent.topup_boutique_not_included'],
@@ -59,6 +62,15 @@ describe('consent', () => {
       expect(message).toBe(translate(key, lang, { price: 'ISK 1,990' }));
       expect(message).not.toBe(key);
     }
+  });
+
+  it('the new packages read as the website says them at the door', () => {
+    expect(walkInConsentMessage(context({ offer: { kind: 'surcharge', amountIsk: 6_300 }, chargeReason: 'premium_plan_price' }), 'en')).toBe(
+      'Lagoons and premium venues are paid per visit on your package: one visit here costs ISK 6,300, no visit used. Charged when you confirm.',
+    );
+    expect(walkInConsentMessage(context({ offer: { kind: 'surcharge', amountIsk: 2_000 }, chargeReason: 'boutique_day_visit' }), 'is')).toBe(
+      'Þetta er boutique-stúdíó: innskráningin notar heimsókn dagsins auk ISK 2,000 gjalds, sem er greitt þegar þú staðfestir.',
+    );
   });
 
   it.each(LANGS)('the monthly drop-in names the venue, with its own title and button (%s)', (lang) => {

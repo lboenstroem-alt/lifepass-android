@@ -9,6 +9,7 @@ import { ctaLabelKey, type RefusalCta } from '../../../api/refusals';
 import { LPText } from '../../../components/ui';
 import { hiddenFromAccessibility } from '../../../components/ui/a11y';
 import { useT } from '../../../i18n';
+import { selectIsNewPackageMember, useAppStore } from '../../../stores/appStore';
 import { colors, parseColor, radius } from '../../../theme';
 import { bookingCopy, type BookingIcon } from '../bookingCopy';
 import {
@@ -36,10 +37,11 @@ export default function BookingChargeSection({ store, offers, onStep }: BookingC
   const isBooking = useBooking(store, (s) => s.isBooking);
   const options = useBooking(store, visitChoiceOptions);
   const selected = useBooking(store, selectedVisitChoice);
+  const newPlanMember = useAppStore(selectIsNewPackageMember);
 
   if (gateRefusal) return <BookingGateRefusalPanel refusal={gateRefusal} offers={offers} onStep={onStep} />;
 
-  const copy = bookingCopy(language);
+  const copy = bookingCopy(language, { newPlanMember });
   return (
     <View style={styles.section}>
       {options.length > 0 ? (
