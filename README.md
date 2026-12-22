@@ -3,12 +3,15 @@
 The LifePass Android app: one pass for gyms, pools, studios, spas and
 lagoons in Iceland, with the Coach, workout plans and a meal log for
 members. Expo SDK 54, React Native 0.81 (New Architecture), TypeScript
-(strict). Package `is.lifepass.android`, version **3.1.0**.
+(strict). Package `is.lifepass.android`, version **3.2.0**.
 
 The native iOS app (`lifepass-ios`) is the source of truth for behaviour,
 copy and money rules. This app is at parity with iOS 3.1.0, except where
 the release notes say otherwise (no Health Connect, by owner decision):
-`docs/release/RELEASE-3.1.0-android.md`.
+`docs/release/RELEASE-3.1.0-android.md`. 3.2.0 adds the new packages
+(LifePass 6, Daily and Black, month to month) and "Book a class" opening a
+venue's only class, built from the same spec as the iOS release that adds
+them: `docs/release/RELEASE-3.2.0-android.md`.
 
 This repository is **public**. Never commit a secret, a key, a partner's
 contract terms, personal data or a real discount code.
@@ -205,14 +208,15 @@ eas submit -p android --profile production --latest     # to Play's production t
   Google Play holds the app signing key.
 - **Submitting** puts a draft on the production track. The owner reviews it
   in Play Console and presses **Start rollout**; nobody else does.
-- Release steps, the Play Console answers and the web follow-ups for this
-  version: `docs/release/RELEASE-3.1.0-android.md`. Store text:
+- Release steps, the Play Console answers and the web follow-ups:
+  `docs/release/RELEASE-3.1.0-android.md`, and what 3.2.0 changes on top
+  of them: `docs/release/RELEASE-3.2.0-android.md`. Store text:
   `docs/release/store-listing.en.md`, `store-listing.is.md`. Data safety:
   `docs/release/data-safety.md`.
 
 ## Other docs
 
-- `docs/release/`: the 3.1.0 release (see above).
+- `docs/release/`: the 3.1.0 and 3.2.0 releases (see above).
 - `docs/BACKEND_INFRA_CHECKLIST.md`: provider and deployment settings the
   app depends on (Kenni, Supabase, Kling, the update prompt variables),
   started with the first build; where it and the release notes disagree,
