@@ -143,13 +143,14 @@ month-to-month memberships the app sells: no listing change is needed.
 4. Web follow-up (coordinator): docs/05 and docs/03 say no released app can
    sell the new packages; update them once this version is live.
 5. The API contract the tests check requests against,
-   `test/contract/openapi.json`, is left as it is (0.34.0, as on main). The
-   web repo's current `openapi.yaml` (0.69.0, origin/main 83016d7) does not
-   parse, so `scripts/vendor-openapi.mjs` cannot copy it; the coordinator is
-   getting that fixed in the web repo. The review checked the new
-   `immediateStart` field against the 0.67.0 contract in a scratch copy and
-   every affected suite passed. Copy the contract again once the web repo's
-   file parses.
+   `test/contract/openapi.json`, is left as it is (0.34.0, as on main). When
+   this build was made the web repo's `openapi.yaml` (0.69.0, origin/main
+   83016d7) did not parse, so `scripts/vendor-openapi.mjs` could not copy
+   it; the coordinator got it fixed in the web repo (PR #549, live 21:35 UTC
+   on 22 Dec). The review checked the new `immediateStart` field against the
+   0.67.0 contract in a scratch copy and every affected suite passed. Copying
+   the contract again is the coordinator's step, with the full suite after
+   it.
 
 ## 4. Matching iOS 3.4.0
 
