@@ -654,6 +654,28 @@ describe('a new package', () => {
     expect(screen.queryByTestId('plans.mandate.start_today.problem')).toBeNull();
   });
 
+  it('while the purchase is being sent the box takes no taps: the request keeps the tick it was sent with', async () => {
+    let answer: () => void = () => undefined;
+    const answered = new Promise<void>((resolve) => (answer = resolve));
+    api.on('POST', '/payments/checkout-sessions', async () => {
+      await answered;
+      return Reply.problem(409, 'order_create_failed');
+    });
+    await openDailySheet();
+    await fireEvent.press(box());
+    await fireEvent.press(payButton());
+    await waitFor(() => expect(checkouts()).toHaveLength(1));
+
+    expect(box()).toBeDisabled();
+    await fireEvent.press(box());
+    expect(box()).toBeChecked();
+    expect(checkoutBody().immediateStart).toBe(true);
+
+    await act(async () => answer());
+    expect(await screen.findByText(en('plans.payment_issue'))).toBeOnTheScreen();
+    expect(checkouts()).toHaveLength(1);
+  });
+
   it('under 18: the website sentence, never the eID sheet, nothing sent again', async () => {
     api.on('POST', '/payments/checkout-sessions', Reply.problem(403, 'membership_requires_adult'));
     await openDailySheet();

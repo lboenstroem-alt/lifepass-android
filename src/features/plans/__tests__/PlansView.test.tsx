@@ -362,9 +362,30 @@ describe('How LifePass works', () => {
     expect(screen.queryByText(en('plans.info.included.title'))).toBeNull();
     expect(screen.queryByText(en('plans.info.included.body'))).toBeNull();
     expect(screen.getByText(en('plans.np.info.inbundle_body'))).toBeOnTheScreen();
+    expect(screen.queryByText(en('plans.info.inbundle.body'))).toBeNull();
+    // The premium answer without the lagoon rule (it needs the catalogue's names), never 3.1.0's.
+    expect(
+      screen.getByText(`${en('plans.np.info.premium_lead')} ${en('plans.np.info.premium_tail')}`),
+    ).toBeOnTheScreen();
+    expect(screen.queryByText(en('plans.info.premium.body'))).toBeNull();
     expect(screen.getByTestId('plans.info.footer')).toHaveTextContent(en('plans.np.info.footer'));
+    expect(screen.queryByText(en('plans.info.footer'))).toBeNull();
     expect(screen.queryByText(/gym & studio visits ·/)).toBeNull();
     expect(screen.queryByTestId('plans.info.your_prices')).toBeNull();
+  });
+
+  it('nothing on sale (no tiers, no packages): the same answers that need no catalogue, never 3.1.0\'s sheet', async () => {
+    signIn({ verified: true });
+    serveCatalogue(catalogue({ tiers: [], membershipPlans: [] }));
+    await renderPlans();
+    await waitFor(() => expect(screen.getByText(en('plans.np.none_on_sale'))).toBeOnTheScreen());
+    await fireEvent.press(screen.getByText(en('plans.info.link')));
+    expect(screen.queryByText(en('plans.info.included.title'))).toBeNull();
+    expect(screen.queryByText(en('plans.info.included.body'))).toBeNull();
+    expect(screen.getByText(en('plans.np.info.inbundle_body'))).toBeOnTheScreen();
+    expect(screen.queryByText(en('plans.info.premium.body'))).toBeNull();
+    expect(screen.getByTestId('plans.info.footer')).toHaveTextContent(en('plans.np.info.footer'));
+    expect(screen.queryByText(en('plans.info.footer'))).toBeNull();
   });
 
   it('while the new packages are on sale: a sentence per package and the FAQ\'s answers', async () => {
