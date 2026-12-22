@@ -171,7 +171,28 @@ describe('a gym with walk-ins and classes, in the plan', () => {
     });
   });
 
-  it('"Book a class" scrolls the list a tenth of the way down the screen', async () => {
+  it('"Book a class" opens the booking of the one class there is, as its row would (owner, 22 Dec 2026)', async () => {
+    serve({ classes: [CLASSES[1]!] });
+    await renderPage();
+    const scrollTo = ScrollView.prototype.scrollTo as jest.Mock;
+    scrollTo.mockClear();
+    // Same label, same place, same look: only where it goes changed.
+    expect(screen.getByRole('button', { name: en('venue.book_a_class') })).toBeOnTheScreen();
+    await fireEvent.press(screen.getByTestId('venue.bar.classes'));
+    expect(navigation.navigate).toHaveBeenCalledWith('BookingFlow', {
+      venueId: VENUE_ID,
+      activity: { id: CLASSES[1]!.id, name: 'Spinning', provider: 'noona' },
+    });
+    expect(scrollTo).not.toHaveBeenCalled();
+    // The list under it still shows the class, and its row opens the same booking.
+    await fireEvent.press(screen.getByTestId(`venue.activity.${CLASSES[1]!.id}`));
+    expect(navigation.navigate).toHaveBeenLastCalledWith('BookingFlow', {
+      venueId: VENUE_ID,
+      activity: { id: CLASSES[1]!.id, name: 'Spinning', provider: 'noona' },
+    });
+  });
+
+  it('"Book a class" with two or more classes scrolls the list a tenth of the way down the screen', async () => {
     serve();
     await renderPage();
     const scrollTo = ScrollView.prototype.scrollTo as jest.Mock;
@@ -182,6 +203,7 @@ describe('a gym with walk-ins and classes, in the plan', () => {
     await fireEvent.press(screen.getByTestId('venue.bar.classes'));
     // Hero 420 + block 300 + list 250, less 10 % of 800.
     expect(scrollTo).toHaveBeenCalledWith({ y: 890, animated: true });
+    expect(navigation.navigate).not.toHaveBeenCalledWith('BookingFlow', expect.anything());
 
     // Large text grew the hero: the list moved down with it.
     await fireEvent(screen.getByTestId('venue.hero'), 'layout', { nativeEvent: { layout: { y: 0, height: 520 } } });

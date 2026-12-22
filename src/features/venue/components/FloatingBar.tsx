@@ -5,10 +5,13 @@
 //   scan            walk-ins only: one full-width "Scan the QR code" pill with
 //                   the price and an arrow. No "Book" words: there is nothing
 //                   to book, the member shows up and scans at the door.
-//   scanAndClasses  walk-ins AND bookable classes (2.5.4): "Book a class",
-//                   which scrolls to the class list rather than guessing the
-//                   class, beside "Scan QR" with its price line. Equal widths,
-//                   sized to fit a narrow phone in Icelandic.
+//   scanAndClasses  walk-ins AND bookable classes (2.5.4): "Book a class"
+//                   beside "Scan QR" with its price line. With exactly one
+//                   class on the list it opens that class's booking, as a tap
+//                   on its row does (owner, 22 Dec 2026: there is nothing to
+//                   choose); with two or more it scrolls to the list, where
+//                   the member picks. Equal widths, sized to fit a narrow
+//                   phone in Icelandic.
 //   book            classes only: "Bookable", the first class's name, and a
 //                   "Book" pill that opens the booking flow for it.
 //   none            awaiting connection, or nothing to do: no bar.
@@ -38,7 +41,9 @@ export interface FloatingBarProps {
   readonly venue: Venue;
   readonly slotActivities: readonly BookableActivity[];
   readonly onScan: () => void;
+  /** "Book a class" with two or more classes: scroll to the list. */
   readonly onBookAClass: () => void;
+  /** Opens one class's booking: "Book" on the classes-only bar, and "Book a class" when it is the only one. */
   readonly onBook: (activity: BookableActivity) => void;
 }
 
@@ -79,7 +84,11 @@ export default function FloatingBar({ venue, slotActivities, onScan, onBookAClas
       return (
         <View style={styles.split}>
           <Pressable
-            onPress={onBookAClass}
+            onPress={() => {
+              const only = bar.activity;
+              if (only) onBook(only);
+              else onBookAClass();
+            }}
             accessibilityRole="button"
             accessibilityLabel={classes}
             style={({ pressed }) => [styles.half, styles.classesPill, pressed && styles.pressed]}

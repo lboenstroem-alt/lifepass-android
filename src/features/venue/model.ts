@@ -168,13 +168,19 @@ export function venueContent(venue: StateFields, slotActivities: readonly Bookab
  *                   in-content card says why)
  *   scan            walk-ins, no bookable class: one full-width Scan pill
  *   scanAndClasses  walk-ins AND bookable classes (2.5.4): "Book a class"
- *                   (scrolls to the list) beside "Scan QR"
+ *                   beside "Scan QR". With exactly ONE class on the list it
+ *                   opens that class's booking (`activity`, owner, 22 Dec
+ *                   2026); with two or more it scrolls to the list (`activity`
+ *                   null), where the member picks
  *   book            classes only: "Bookable", the FIRST class, and Book
+ *
+ * Counted on the very list the page shows under "Book a class" (the walk-in
+ * preview's slot-bookable classes), so the button and the list never disagree.
  */
 export type VenueBar =
   | { readonly kind: 'none' }
   | { readonly kind: 'scan' }
-  | { readonly kind: 'scanAndClasses' }
+  | { readonly kind: 'scanAndClasses'; readonly activity: BookableActivity | null }
   | { readonly kind: 'book'; readonly activity: BookableActivity };
 
 export function venueBar(
@@ -182,7 +188,12 @@ export function venueBar(
   slotActivities: readonly BookableActivity[],
 ): VenueBar {
   if (venue.awaitingConnection === true) return { kind: 'none' };
-  if (venue.walkInsAllowed === true) return slotActivities.length === 0 ? { kind: 'scan' } : { kind: 'scanAndClasses' };
+  if (venue.walkInsAllowed === true) {
+    if (slotActivities.length === 0) return { kind: 'scan' };
+    // "if the venue has more than one to book then it should just scroll down" (owner).
+    const only = slotActivities.length === 1 ? slotActivities[0] : undefined;
+    return { kind: 'scanAndClasses', activity: only ?? null };
+  }
   const first = slotActivities[0];
   return first ? { kind: 'book', activity: first } : { kind: 'none' };
 }

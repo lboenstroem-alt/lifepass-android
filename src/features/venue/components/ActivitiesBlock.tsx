@@ -35,7 +35,10 @@ export interface ActivitiesBlockProps {
   readonly slotActivities: readonly BookableActivity[];
   readonly onBook: (activity: BookableActivity) => void;
   readonly onCall: (url: string) => void;
-  /** Where the class list starts, in this block's own coordinates (the bar's "Book a class" scrolls there). */
+  /**
+   * Where the class list starts, in this block's own coordinates (the bar's
+   * "Book a class" scrolls there when the list has two or more classes).
+   */
   readonly onClassesLayout?: (y: number) => void;
 }
 

@@ -75,7 +75,10 @@ const BAR_GAP = 14;
 const CONTENT_TAIL = 34;
 /** The failed and loading blocks' height (iOS `.frame(height: 400)`). */
 const STATE_BLOCK_HEIGHT = 400;
-/** "Book a class" puts the list a tenth of the way down the screen (iOS anchor y 0.1). */
+/**
+ * "Book a class" with two or more classes puts the list a tenth of the way
+ * down the screen (iOS anchor y 0.1); with one it opens that class's booking.
+ */
 const CLASSES_ANCHOR = 0.1;
 
 export default function VenueDetailScreen({ navigation, route }: SharedRouteProps<'VenueDetail'>) {

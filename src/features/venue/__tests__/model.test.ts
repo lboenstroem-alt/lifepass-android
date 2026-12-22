@@ -195,6 +195,17 @@ describe('the content states and the floating bar', () => {
   it('the classes-only bar books the FIRST class', () => {
     expect(venueBar(venue({ walkInsAllowed: false }), CLASSES)).toEqual({ kind: 'book', activity: HOT_YOGA });
   });
+
+  it('"Book a class" beside Scan opens the ONE class there is, and scrolls to the list for two or more (owner, 22 Dec 2026)', () => {
+    const walkIns = venue({ walkInsAllowed: true });
+    expect(venueBar(walkIns, [HOT_YOGA])).toEqual({ kind: 'scanAndClasses', activity: HOT_YOGA });
+    expect(venueBar(walkIns, CLASSES)).toEqual({ kind: 'scanAndClasses', activity: null });
+    expect(venueBar(walkIns, [...CLASSES, HOT_YOGA])).toEqual({ kind: 'scanAndClasses', activity: null });
+    // Nothing else moves: walk-ins only, coming soon, classes only.
+    expect(venueBar(walkIns, [])).toEqual({ kind: 'scan' });
+    expect(venueBar(venue({ walkInsAllowed: true, awaitingConnection: true }), [HOT_YOGA])).toEqual({ kind: 'none' });
+    expect(venueBar(venue({ walkInsAllowed: false }), [HOT_YOGA])).toEqual({ kind: 'book', activity: HOT_YOGA });
+  });
 });
 
 describe('the walk-in price lines', () => {
