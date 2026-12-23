@@ -109,7 +109,7 @@ describe('activation', () => {
     expect(body.terms.termsVersion).toBe(MerchantInfo.termsVersion);
     expect(body.terms.privacyVersion).toBe(MerchantInfo.privacyVersion);
     expect(body.terms.termsVersion).toBe('2026-12-v16');
-    expect(body.terms.privacyVersion).toBe('2026-12-v28');
+    expect(body.terms.privacyVersion).toBe('2026-12-v29');
     expect(sent.headers['idempotency-key']).toBe('activate-key-1');
   });
 

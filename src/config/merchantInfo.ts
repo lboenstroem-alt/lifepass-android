@@ -22,8 +22,9 @@
  *   Black, sold since 21 December 2026) with the stamp card added (4.4.1),
  *   served by lifepass.is since 22 December 2026 20:55 UTC (web PR #548).
  *   Every version since 2026-07-v1 keeps the card-on-file mandate.
- * - Privacy 2026-12-v28: served beside it since the same release.
- * Read on the live /terms and /privacy at 21:27 UTC on 22 December 2026;
+ * - Privacy 2026-12-v29: the offers box on purchases made without signing
+ *   in, served since 23 December 2026 07:38 UTC (web PR #551).
+ * Read on the live /terms and /privacy at 07:43 UTC on 23 December 2026;
  * check again right before this build is uploaded, and stamp what they
  * serve then.
  */
@@ -66,7 +67,7 @@ export const MerchantInfo = {
   /** Terms version stamped with every checkout and co-pay activation. */
   termsVersion: '2026-12-v16',
   /** Privacy policy version stamped beside it. */
-  privacyVersion: '2026-12-v28',
+  privacyVersion: '2026-12-v29',
 } as const;
 
 /**

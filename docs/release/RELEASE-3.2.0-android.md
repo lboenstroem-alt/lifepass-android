@@ -64,9 +64,10 @@ again), "Tick the box", a Kling price problem, "couldn't check which
 packages are on sale", a membership already held (its sentence names
 support@lifepass.is, in both apps; with its free-month and payment-check
 variants), and the code refusals under the code box. The legal stamps sent
-with every purchase are now Terms `2026-12-v16` and Privacy `2026-12-v28`:
-what lifepass.is/terms and /privacy served when read at 21:27 UTC on 22
-December 2026 (live since web PR #548 at 20:55 UTC that day). The
+with every purchase are now Terms `2026-12-v16` and Privacy `2026-12-v29`:
+what lifepass.is/terms and /privacy served when read at 07:43 UTC on 23
+December 2026 (Terms live since web PR #548 at 20:55 UTC on 22 December,
+Privacy since web PR #551 at 07:38 UTC on 23 December). The
 coordinator reads them again right before the upload (section 3).
 
 **Members who bought a new package on the website** see what is true of it:
@@ -124,11 +125,10 @@ month-to-month memberships the app sells: no listing change is needed.
 ## 3. Before building and after the rollout
 
 1. Legal stamps: this build stamps Terms `2026-12-v16` and Privacy
-   `2026-12-v28` (`src/config/merchantInfo.ts`), read on the live
-   www.lifepass.is/terms and /privacy ("Version 2026-12-vNN") at 21:27 UTC
-   on 22 December 2026. **The coordinator reads both pages again right
-   before the upload.** If either has moved (another release may publish
-   Privacy `2026-12-v29` tonight), change the two values, their header
+   `2026-12-v29` (`src/config/merchantInfo.ts`), read on the live
+   www.lifepass.is/terms and /privacy ("Version 2026-12-vNN") at 07:43 UTC
+   on 23 December 2026. **The coordinator reads both pages again right
+   before the upload.** If either has moved, change the two values, their header
    comment and the tests that pin them (`merchantInfo.test.ts`,
    `planCheckout.test.ts`, `companyPlans.test.ts`, `PaymentSheet.test.tsx`)
    to what the pages serve then, and run those tests.

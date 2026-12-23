@@ -2,9 +2,10 @@
  * The legal versions this build stamps on every checkout and co-pay
  * activation: the port of iOS MerchantInfoTests.
  *
- * Terms 2026-12-v16 and Privacy 2026-12-v28 are what lifepass.is serves
- * since 22 December 2026 20:55 UTC (the new packages' Terms with the stamp
- * card added; read on the live pages at 21:27 UTC that day). The health
+ * Terms 2026-12-v16 (served since 22 December 2026 20:55 UTC: the new
+ * packages' Terms with the stamp card added) and Privacy 2026-12-v29 (served
+ * since 23 December 2026 07:38 UTC) are what lifepass.is serves; read on the
+ * live pages at 07:43 UTC on 23 December 2026. The health
  * CONSENT text is deliberately untouched: a new consent version would cancel
  * every member's consent at once.
  */
@@ -13,7 +14,7 @@ import { MerchantInfo, webCheckoutURL } from '../merchantInfo';
 
 describe('MerchantInfo', () => {
   it('the privacy policy version is the one lifepass.is serves since 22 December 2026', () => {
-    expect(MerchantInfo.privacyVersion).toBe('2026-12-v28');
+    expect(MerchantInfo.privacyVersion).toBe('2026-12-v29');
   });
 
   it('the terms are the new packages\' edition with the stamp card', () => {

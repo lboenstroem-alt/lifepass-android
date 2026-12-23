@@ -622,7 +622,7 @@ describe('a new package', () => {
     expect(body.productSlug).toBe('plan-daily');
     expect(body.immediateStart).toBe(true);
     expect(body.promotionCode).toBe('UNION10');
-    expect(body.terms).toEqual(expect.objectContaining({ termsVersion: '2026-12-v16', privacyVersion: '2026-12-v28' }));
+    expect(body.terms).toEqual(expect.objectContaining({ termsVersion: '2026-12-v16', privacyVersion: '2026-12-v29' }));
     for (const key of ['commitment', 'trial', 'trialDisclosureVersion', 'offerTermsVersion', 'offersNoThanksBox', 'saveCard', 'gift']) {
       expect([key, key in body]).toEqual([key, false]);
     }
